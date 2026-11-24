@@ -183,8 +183,6 @@ function executeRoute(hash) {
 
     // Call page-specific initialization
     if (hash === '#assets' && typeof fetchAssets === 'function') fetchAssets();
-    if (hash === '#allocations' && typeof fetchAllocations === 'function') fetchAllocations();
-    if (hash === '#returns' && typeof fetchReturns === 'function') fetchReturns();
     if (hash === '#warranty' && typeof loadWarrantyData === 'function') loadWarrantyData();
     if (hash === '#reports' && typeof fetchReportsData === 'function') fetchReportsData();
     if (hash === '#settings' && typeof fetchSettingsData === 'function') fetchSettingsData();
@@ -381,6 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const who = [];
                 if (a.assignedToName) who.push('<i class="fa-solid fa-user" style="margin-right:4px;"></i>' + mark(a.assignedToName, q));
                 if (a.employeeId) who.push('Emp ID ' + mark(a.employeeId, q));
+                if (a.vendorName) who.push('Manager ' + mark(a.vendorName, q));
                 return '<div class="search-result-item" role="option" data-index="' + i + '">' +
                     '<div class="search-result-info">' +
                     '<h4>' + mark(a.assetTagNumber || 'N/A', q) + ' <small>' + mark(a.deviceType || 'Unknown', q) + '</small></h4>' +
@@ -494,7 +493,6 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('hashchange', close);
 });
 
-// ====== EDIT & DELETE ALLOCATIONS ====== //
 // Closes any edit modal; without an id it closes the asset editor
 window.closeEditModal = function (modalId) {
     const modal = document.getElementById(modalId || 'edit-asset-modal');
@@ -505,177 +503,6 @@ window.closeEditModal = function (modalId) {
     setTimeout(() => {
         modal.style.display = 'none';
     }, 300);
-};
-
-window.openEditAllocationModal = function (id) {
-    const alloc = window.currentAllocationsData.find(a => a._id === id);
-    if (!alloc) return;
-
-    document.getElementById('edit-alloc-id').value = alloc._id;
-    document.getElementById('edit-alloc-employee').value = alloc.employeeName || '';
-    document.getElementById('edit-alloc-asset').value = alloc.assetTagNumber || '';
-    document.getElementById('edit-alloc-date').value = alloc.assignDate ? alloc.assignDate.split('T')[0] : '';
-    document.getElementById('edit-alloc-return-date').value = alloc.expectedReturnDate ? alloc.expectedReturnDate.split('T')[0] : '';
-    document.getElementById('edit-alloc-notes').value = alloc.issueNotes || '';
-
-    const modal = document.getElementById('editAllocationModal');
-    modal.style.display = 'flex';
-    void modal.offsetWidth;
-    modal.style.opacity = '1';
-    modal.querySelector('.modal-content').style.transform = 'scale(1)';
-};
-
-document.getElementById('edit-allocation-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const id = document.getElementById('edit-alloc-id').value;
-    const payload = {
-        employeeName: document.getElementById('edit-alloc-employee').value,
-        assetTagNumber: document.getElementById('edit-alloc-asset').value,
-        assignDate: document.getElementById('edit-alloc-date').value,
-        expectedReturnDate: document.getElementById('edit-alloc-return-date').value,
-        issueNotes: document.getElementById('edit-alloc-notes').value
-    };
-
-    try {
-        const res = await fetch(`${API_URL}/allocations/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Error updating allocation'));
-
-        closeEditModal('editAllocationModal');
-        showToast('Allocation updated successfully', 'success');
-        fetchAllocations();
-        if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-
-        // Also refresh KPI modal if it's open
-        const kpiModal = document.getElementById('kpi-modal');
-        if (kpiModal && kpiModal.style.display === 'flex' && window.currentKpiCategory === 'Allocations') {
-            openKpiModal('Allocations');
-        }
-    } catch (err) {
-        showToast(err.message || 'Error updating allocation', 'error');
-    }
-});
-
-window.deleteAllocation = async function (id) {
-    const result = await Swal.fire({
-        title: 'Are you sure?',
-        text: 'Are you sure you want to delete this allocation record?',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6b7280',
-        confirmButtonText: 'Yes, delete it!',
-        background: '#1e293b',
-        color: '#f8fafc',
-        backdrop: `rgba(0,0,0,0.4)`
-    });
-    if (!result.isConfirmed) return;
-    try {
-        const res = await fetch(`${API_URL}/allocations/${id}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Error deleting allocation'));
-        const data = await res.json().catch(() => ({}));
-        showToast(data.message || 'Allocation deleted successfully', 'success');
-        fetchAllocations();
-        if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-
-        // Refresh KPI modal if open
-        const kpiModal = document.getElementById('kpi-modal');
-        if (kpiModal && kpiModal.style.display === 'flex' && window.currentKpiCategory === 'Allocations') {
-            openKpiModal('Allocations');
-        }
-    } catch (err) {
-        showToast(err.message || 'Error deleting allocation', 'error');
-    }
-};
-
-// ====== EDIT & DELETE RETURNS ====== //
-window.openEditReturnModal = function (id) {
-    const ret = window.currentReturnsData.find(r => r._id === id);
-    if (!ret) return;
-
-    document.getElementById('edit-ret-id').value = ret._id;
-    document.getElementById('edit-ret-asset').value = ret.assetTagNumber || '';
-    document.getElementById('edit-ret-employee').value = ret.employeeName || '';
-    document.getElementById('edit-ret-date').value = ret.returnDate ? ret.returnDate.split('T')[0] : '';
-    document.getElementById('edit-ret-condition').value = ret.deviceCondition || 'Good';
-    document.getElementById('edit-ret-penalty').value = ret.penaltyAmount || '';
-    document.getElementById('edit-ret-notes').value = ret.notes || '';
-
-    const modal = document.getElementById('editReturnModal');
-    modal.style.display = 'flex';
-    void modal.offsetWidth;
-    modal.style.opacity = '1';
-    modal.querySelector('.modal-content').style.transform = 'scale(1)';
-};
-
-document.getElementById('edit-return-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const id = document.getElementById('edit-ret-id').value;
-    const payload = {
-        assetTagNumber: document.getElementById('edit-ret-asset').value,
-        employeeName: document.getElementById('edit-ret-employee').value,
-        returnDate: document.getElementById('edit-ret-date').value,
-        deviceCondition: document.getElementById('edit-ret-condition').value,
-        penaltyAmount: document.getElementById('edit-ret-penalty').value || 0,
-        notes: document.getElementById('edit-ret-notes').value
-    };
-
-    try {
-        const res = await fetch(`${API_URL}/returns/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Error updating return record'));
-
-        closeEditModal('editReturnModal');
-        showToast('Return record updated successfully', 'success');
-        fetchReturns();
-        if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-
-        // Refresh KPI modal if open
-        const kpiModal = document.getElementById('kpi-modal');
-        if (kpiModal && kpiModal.style.display === 'flex' && window.currentKpiCategory === 'Returns') {
-            openKpiModal('Returns');
-        }
-    } catch (err) {
-        showToast(err.message || 'Error updating return record', 'error');
-    }
-});
-
-window.deleteReturn = async function (id) {
-    const result = await Swal.fire({
-        title: 'Are you sure?',
-        text: 'Are you sure you want to delete this return record?',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6b7280',
-        confirmButtonText: 'Yes, delete it!',
-        background: '#1e293b',
-        color: '#f8fafc',
-        backdrop: `rgba(0,0,0,0.4)`
-    });
-    if (!result.isConfirmed) return;
-    try {
-        const res = await fetch(`${API_URL}/returns/${id}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Error deleting return record'));
-        const data = await res.json().catch(() => ({}));
-        showToast(data.message || 'Return deleted successfully', 'success');
-        fetchReturns();
-        if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-
-        // Refresh KPI modal if open
-        const kpiModal = document.getElementById('kpi-modal');
-        if (kpiModal && kpiModal.style.display === 'flex' && window.currentKpiCategory === 'Returns') {
-            openKpiModal('Returns');
-        }
-    } catch (err) {
-        showToast(err.message || 'Error deleting return record', 'error');
-    }
 };
 
 /* --- auth-guard.js --- */
@@ -888,6 +715,11 @@ const dashText = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
 };
+// Only ever fed strings this file builds itself (numbers + fixed labels), never database text
+const dashHtml = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+};
 const dashEscape = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 function hexToRgba(hex, alpha) {
@@ -945,7 +777,7 @@ window.fetchDashboardStats = () => initDashboard({ silent: true });
 async function loadDashboard(query, silent) {
     if (!silent) {
         const loadingRow = '<tr><td colspan="6" style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin" style="margin-right:8px; color:var(--primary);"></i>Loading...</td></tr>';
-        ['recent-activities-body', 'recent-allocations-body', 'recent-returns-body'].forEach((id) => {
+        ['recent-activities-body'].forEach((id) => {
             const body = document.getElementById(id);
             if (body) body.innerHTML = loadingRow;
         });
@@ -973,7 +805,10 @@ async function loadDashboard(query, silent) {
         if (silent) return; // keep the last good numbers when a background refresh fails
 
         // Clean empty state if DB fails (No mock data as per user request)
-        ['kpi-total', 'kpi-in-use', 'kpi-in-stock', 'kpi-repair', 'kpi-software', 'kpi-returns', 'kpi-allocations'].forEach((id) => dashText(id, 0));
+        ['kpi-total', 'kpi-in-use', 'kpi-in-stock', 'kpi-software', 'kpi-monitors', 'kpi-printers'].forEach((id) => {
+            dashText(id, 0);
+            dashText(id + '-sub', '—');
+        });
         const recentActBody = document.getElementById('recent-activities-body');
         if (recentActBody) recentActBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: red;">Error: ${dashEscape(error.message)}</td></tr>`;
         renderDashboardCharts({ kpis: {}, charts: {} });
@@ -983,22 +818,110 @@ async function loadDashboard(query, silent) {
 function renderDashboardKpis(data) {
     const kpis = data.kpis || {};
     const types = (data.charts && data.charts.assetsByDeviceType) || [];
-    // Device types arrive grouped case-insensitively from the server
-    const typeCount = (...names) => {
-        const match = types.find((item) => names.includes((item._id || '').toLowerCase()));
-        return match ? match.count : 0;
+    // Device types arrive grouped case-insensitively from the server, each carrying the
+    // Rental count inside it. Totalling both together keeps a card's headline and its
+    // VPEL + Rental split reading from one and the same source.
+    const typeTotals = (...names) => (types || []).reduce((acc, item) => {
+        if (!names.includes((item._id || '').toLowerCase())) return acc;
+        acc.count += Number(item.count) || 0;
+        acc.rental += Number(item.rental) || 0;
+        return acc;
+    }, { count: 0, rental: 0 });
+
+    const software = typeTotals('software');
+    const monitors = typeTotals('monitor', 'monitors');
+    const printers = typeTotals('printer', 'printers');
+
+    dashText('kpi-total', fmtCount(kpis.totalAssets));
+    dashText('kpi-in-use', fmtCount(kpis.inUse));
+    dashText('kpi-in-stock', fmtCount(kpis.inStock));
+    dashText('kpi-software', fmtCount(software.count));
+    dashText('kpi-monitors', fmtCount(monitors.count));
+    dashText('kpi-printers', fmtCount(printers.count));
+
+    renderOwnershipCounts(data.ownershipCounts);
+    renderKpiBreakdown(kpis, data.ownershipCounts, types, { software, monitors, printers });
+}
+
+// Spells out what each card is counting, so a number is never just a number:
+// the Total card shows the VPEL + Rental split it is made of, and every other card
+// shows its share of that total plus the rule it counts by.
+function renderKpiBreakdown(kpis, counts, types, deviceCounts) {
+    const total = Number(kpis.totalAssets) || 0;
+    const scope = window.currentOwnershipFilter || 'All';
+    const partOfTotal = (value) => (total > 0
+        ? '<strong>' + fmtCount(value) + '</strong> of ' + fmtCount(total) + ' (' + shareText(value, total) + ')'
+        : '<strong>0</strong> of 0');
+
+    // Total card — the sum it is built from
+    let totalLine;
+    if (scope !== 'All') {
+        const registerTotal = counts ? Number(counts.total) || 0 : total;
+        totalLine = '<strong>' + scope + ' only</strong> · ' + fmtCount(total) + ' of ' + fmtCount(registerTotal) + ' in the register';
+    } else if (counts) {
+        const rental = Number(counts.rental) || 0;
+        const vpel = counts.vpel != null ? Number(counts.vpel) : total - rental;
+        totalLine = 'VPEL <strong>' + fmtCount(vpel) + '</strong> + Rental <strong>' + fmtCount(rental) + '</strong>';
+    } else {
+        totalLine = 'All ownership types';
+    }
+    dashHtml('kpi-total-sub', totalLine);
+
+    // Every other card: who owns the assets inside that number. On the All tab that is the
+    // VPEL + Rental split; on a single-ownership tab a split would be meaningless (one half
+    // is always zero), so the card names the scope and its share instead.
+    // VPEL is always derived as (headline - rental), so the halves can never contradict the
+    // figure printed above them, whatever the register holds.
+    const splitLine = (value, rental) => {
+        const shown = Number(value) || 0;
+        const rentalPart = Math.min(Math.max(Number(rental) || 0, 0), shown);
+        if (scope !== 'All') {
+            return partOfTotal(shown) + ' · ' + scope + ' only';
+        }
+        return 'VPEL <strong>' + fmtCount(shown - rentalPart) + '</strong> + Rental <strong>'
+            + fmtCount(rentalPart) + '</strong> · ' + shareText(shown, total) + ' of total';
     };
 
-    dashText('kpi-total', kpis.totalAssets || 0);
-    dashText('kpi-in-use', kpis.inUse || 0);
-    dashText('kpi-in-stock', kpis.inStock || 0);
-    dashText('kpi-repair', kpis.underRepair || 0);
-    dashText('kpi-software', typeCount('software'));
-    dashText('kpi-monitors', typeCount('monitor', 'monitors'));
-    dashText('kpi-mouse', typeCount('mouse'));
-    dashText('kpi-keyboard', typeCount('keyboard'));
-    dashText('kpi-returns', kpis.returnedAssets || 0);
-    dashText('kpi-allocations', kpis.activeAllocations || 0);
+    // Status cards
+    dashHtml('kpi-in-use-sub', splitLine(kpis.inUse, kpis.inUseRental));
+    dashHtml('kpi-in-stock-sub', splitLine(kpis.inStock, kpis.inStockRental));
+
+    // Device-type cards
+    // Software licences are VPEL's own, so on the All tab the card just says "VPEL N".
+    // The Rental half only appears if a licence really is marked Rental, so the line
+    // can never disagree with the number printed above it.
+    const softwareLine = (value, rental) => {
+        const shown = Number(value) || 0;
+        const rentalPart = Math.min(Math.max(Number(rental) || 0, 0), shown);
+        if (scope !== 'All' || rentalPart > 0) return splitLine(shown, rentalPart);
+        return 'VPEL <strong>' + fmtCount(shown) + '</strong> · ' + shareText(shown, total) + ' of total';
+    };
+    dashHtml('kpi-software-sub', softwareLine(deviceCounts.software.count, deviceCounts.software.rental));
+    dashHtml('kpi-monitors-sub', splitLine(deviceCounts.monitors.count, deviceCounts.monitors.rental));
+    dashHtml('kpi-printers-sub', splitLine(deviceCounts.printers.count, deviceCounts.printers.rental));
+
+    // Hovering the Total card lists every device type inside that number — including
+    // types with no card of their own (mouse, keyboard and anything left by old imports).
+    const card = document.getElementById('kpi-total-card');
+    if (card) {
+        const parts = (types || []).slice().sort((a, b) => b.count - a.count)
+            .map((t) => (t._id || 'Unspecified') + ' ' + fmtCount(t.count));
+        card.title = parts.length
+            ? 'Total is made up of: ' + parts.join('  ·  ')
+            : 'No assets in this ownership scope yet';
+    }
+}
+
+// The All / VPEL / Rental tabs carry their own asset counts, measured across the whole
+// register (not the selected tab) and split so VPEL + Rental always equals All.
+function renderOwnershipCounts(counts) {
+    if (!counts) return;
+    const rental = Number(counts.rental) || 0;
+    const total = Number(counts.total) || 0;
+    const vpel = counts.vpel != null ? Number(counts.vpel) : total - rental;
+    dashText('own-count-all', fmtCount(total));
+    dashText('own-count-vpel', fmtCount(vpel));
+    dashText('own-count-rental', fmtCount(rental));
 }
 
 function renderDashboardCharts(data) {
@@ -1011,12 +934,29 @@ function renderDashboardCharts(data) {
     renderStatusChart(statuses, total);
     renderTrendChart(charts.trendData);
     renderUtilizationChart(statuses, kpis);
-    renderFlowChart(charts.trendData, kpis);
 }
 
 // --- Assets by Device Type: doughnut + clickable legend with counts and shares ---
-function renderDeviceTypeChart(types, total) {
-    const hasData = types.length > 0;
+// Mouse and keyboard are left out of this chart on purpose: they are bought in bulk, so
+// their counts swamp the device types the chart exists to compare. They are still counted
+// in the Total KPI card and still listed in that card's hover breakdown.
+const CHART_HIDDEN_TYPES = new Set([
+    'mouse', 'mouses', 'mice', 'opticalmouse', 'wirelessmouse', 'usbmouse',
+    'keyboard', 'keyboards', 'keybord', 'wirelesskeyboard', 'usbkeyboard',
+    'keyboardmouse', 'mousekeyboard', 'keyboardandmouse', 'mouseandkeyboard'
+]);
+// "Wireless Mouse", "MOUSE", "mouse " and "Keyboard & Mouse" all normalise to one key
+const deviceTypeKey = (label) => String(label == null ? '' : label).toLowerCase().replace(/[^a-z]/g, '');
+const isHiddenDeviceType = (item) => CHART_HIDDEN_TYPES.has(deviceTypeKey(item && item._id));
+
+function renderDeviceTypeChart(allTypes, grandTotal) {
+    const types = (allTypes || []).filter((t) => !isHiddenDeviceType(t));
+    const hidden = (allTypes || []).filter(isHiddenDeviceType);
+    const hiddenCount = sumValues(hidden.map((t) => t.count));
+    // Counts, shares and the figure in the middle are all measured against what the chart
+    // actually draws, so the slices always add up to 100% instead of to a hidden remainder.
+    const total = sumValues(types.map((t) => t.count));
+    const hasData = types.length > 0 && total > 0;
     const colors = types.map((_, i) => CHART_THEME.series[i % CHART_THEME.series.length]);
 
     const chart = upsertChart('deviceType', 'deviceTypeChart', {
@@ -1044,8 +984,20 @@ function renderDeviceTypeChart(types, total) {
         }
     });
 
+    // A slice hidden by a legend click keeps its index inside Chart.js. When the number of
+    // types changes between refreshes those indices no longer line up, so clear them.
+    if (chart && chart._deviceTypeCount !== types.length) {
+        if (typeof chart.getDataVisibility === 'function' && typeof chart.toggleDataVisibility === 'function') {
+            types.forEach((_, i) => { if (!chart.getDataVisibility(i)) chart.toggleDataVisibility(i); });
+            chart.update();
+        }
+        chart._deviceTypeCount = types.length;
+    }
+
     const legend = document.getElementById('device-type-legend');
     if (legend) {
+        let emptyNote = 'No assets yet';
+        if (!hasData && hiddenCount) emptyNote = 'Only mouse / keyboard assets in this scope';
         legend.innerHTML = hasData
             ? types.map((t, i) => {
                 const merged = (t.variants || []).length > 1 ? ` title="Merged spellings: ${dashEscape(t.variants.join(', '))}"` : '';
@@ -1057,10 +1009,23 @@ function renderDeviceTypeChart(types, total) {
                     <span class="share">${shareText(t.count, total)}</span>
                 </li>`;
             }).join('')
-            : '<li class="empty">No assets yet</li>';
+            : `<li class="empty">${dashEscape(emptyNote)}</li>`;
     }
     dashText('device-type-total', fmtCount(total));
-    dashText('device-type-meta', hasData ? `${types.length} type${types.length === 1 ? '' : 's'}` : '—');
+
+    const typeLine = hasData ? `${types.length} type${types.length === 1 ? '' : 's'}` : '—';
+    dashText('device-type-meta', hiddenCount
+        ? `${typeLine} · excl. mouse & keyboard (${fmtCount(hiddenCount)})`
+        : typeLine);
+
+    // Spell the exclusion out on hover, against the register total the cards show
+    const centre = document.getElementById('device-type-total');
+    if (centre && centre.parentElement) {
+        const registerTotal = Number(grandTotal) || total;
+        centre.parentElement.title = hiddenCount
+            ? `${fmtCount(total)} of ${fmtCount(registerTotal)} assets charted — mouse and keyboard (${fmtCount(hiddenCount)}) are left out`
+            : `${fmtCount(total)} assets charted`;
+    }
 }
 
 // Count + share printed at the end of each status bar
@@ -1133,11 +1098,9 @@ function renderStatusChart(statuses, total) {
 
 // --- Asset Lifecycle Trend: added / allocated / returned per month, toggle via the stat chips ---
 function renderTrendChart(trend) {
-    const t = trend || { labels: [], added: [], allocated: [], returned: [] };
+    const t = trend || { labels: [], added: [] };
     const series = [
-        { label: 'Assets Added', key: 'added', color: CHART_THEME.added, fill: true },
-        { label: 'Allocated', key: 'allocated', color: CHART_THEME.allocated, fill: false },
-        { label: 'Returned', key: 'returned', color: CHART_THEME.returned, fill: false }
+        { label: 'Assets Added', key: 'added', color: CHART_THEME.added, fill: true }
     ];
 
     const areaFill = (color) => (context) => {
@@ -1188,7 +1151,7 @@ function renderTrendChart(trend) {
         }
     });
 
-    const totals = t.totals || { added: sumValues(t.added), allocated: sumValues(t.allocated), returned: sumValues(t.returned) };
+    const totals = t.totals || { added: sumValues(t.added) };
     const stats = document.getElementById('trend-stats');
     if (stats) {
         stats.innerHTML = series.map((s, i) => {
@@ -1260,49 +1223,6 @@ function renderUtilizationChart(statuses, kpis) {
                 `<li><span class="dot" style="background:${s.color}"></span>${s.label} <strong>${fmtCount(s.value)}</strong></li>`).join('')
             : '';
     }
-}
-
-// --- Allocation Flow: allocations up, returns down, net line per month ---
-function renderFlowChart(trend, kpis) {
-    const t = trend || { labels: [], allocated: [], returned: [] };
-    const allocated = t.allocated || [];
-    const returned = t.returned || [];
-    const net = t.net || allocated.map((v, i) => v - (returned[i] || 0));
-    const hasActivity = sumValues(allocated) + sumValues(returned) > 0;
-
-    upsertChart('flow', 'flowChart', {
-        type: 'bar',
-        data: {
-            labels: t.labels || [],
-            datasets: [
-                { type: 'bar', label: 'Allocated', data: allocated, backgroundColor: CHART_THEME.allocated, borderRadius: 4, barPercentage: 0.8, categoryPercentage: 0.55 },
-                { type: 'bar', label: 'Returned', data: returned.map((v) => -v), backgroundColor: CHART_THEME.returned, borderRadius: 4, barPercentage: 0.8, categoryPercentage: 0.55 },
-                { type: 'line', label: 'Net out', data: net, borderColor: CHART_THEME.ink, borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: CHART_THEME.ink, tension: 0.3 }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { display: false },
-                tooltip: { ...CHART_TOOLTIP, callbacks: { label: (item) => ` ${item.dataset.label}: ${fmtCount(Math.abs(item.raw))}` } }
-            },
-            scales: {
-                x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 10 } } },
-                y: {
-                    ticks: { display: false },
-                    border: { display: false },
-                    grid: { color: (context) => (context.tick && context.tick.value === 0 ? 'rgba(15, 23, 42, 0.25)' : 'transparent') }
-                }
-            }
-        }
-    });
-
-    const empty = document.getElementById('flow-empty');
-    if (empty) empty.hidden = hasActivity;
-    const open = kpis.openAllocations != null ? kpis.openAllocations : null;
-    dashText('flow-meta', open != null ? `${fmtCount(open)} out now` : `${fmtCount(sumValues(allocated))} allocated`);
 }
 
 function setDashboardLiveStatus(ok, generatedAt) {
@@ -1434,7 +1354,6 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const assetData = {
-        srNo: document.getElementById('srNo').value.trim(),
         assetTagNumber: document.getElementById('assetTagNumber').value.trim(),
         serialNumber: document.getElementById('serialNumber').value.trim(),
         deviceType: document.getElementById('deviceType').value,
@@ -1516,7 +1435,7 @@ deviceTypeSelect.addEventListener('change', (e) => {
     // Hide Configuration Details for accessories/software
     const configSection = document.getElementById('config-details-section');
     if (configSection) {
-        if (['Mouse', 'Keyboard', 'Printer', 'Monitor', 'Software'].includes(type)) {
+        if (['Printer', 'Monitor', 'Software'].includes(type)) {
             configSection.style.display = 'none';
             // Clear the fields so they aren't accidentally saved
             document.getElementById('processor').value = '';
@@ -1536,206 +1455,6 @@ function toggleMobileMenu() {
     if (sidebar) sidebar.classList.toggle('show-menu');
 }
 
-
-// ====== ALLOCATIONS LOGIC ====== //
-
-document.getElementById('allocation-form').addEventListener('submit', async function (e) {
-    e.preventDefault();
-
-    const employeeName = document.getElementById('alloc-employee').value.trim();
-    const assetTagNumber = document.getElementById('alloc-asset').value.trim();
-    const assignDate = document.getElementById('alloc-date').value;
-    const expectedReturnDate = document.getElementById('alloc-return-date').value || null;
-    const issueNotes = document.getElementById('alloc-notes').value.trim();
-    const digitalSignatureRequested = document.getElementById('alloc-signature').checked;
-
-    try {
-        const response = await fetch(API_URL + '/allocations', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                employeeName,
-                assetTagNumber,
-                assignDate,
-                expectedReturnDate,
-                issueNotes,
-                digitalSignatureRequested
-            })
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-            showToast('Asset allocated successfully!', 'success');
-            document.getElementById('allocation-form').reset();
-
-            // Refresh dashboards and data
-            if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-            if (typeof fetchAssets === 'function') fetchAssets();
-            if (typeof fetchAllocations === 'function') fetchAllocations();
-        } else {
-            showToast(data.message || 'Failed to process allocation', 'error');
-        }
-    } catch (err) {
-        console.error('Allocation Error:', err);
-        showToast('Server error processing allocation', 'error');
-    }
-});
-
-// Fetch and display allocations history
-async function fetchAllocations() {
-    try {
-        const tbody = document.getElementById('all-allocations-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading allocations...</td></tr>';
-
-        const response = await fetch(API_URL + '/allocations' + window.getOwnershipQuery(true));
-        if (!response.ok) throw new Error('Failed to fetch allocations');
-
-        const allocations = await response.json();
-        if (!tbody) return;
-
-        tbody.innerHTML = '';
-
-        if (allocations.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center">No allocations found.</td></tr>';
-            return;
-        }
-
-        window.currentAllocationsData = allocations;
-        allocations.forEach(alloc => {
-            const assignDate = alloc.assignDate ? new Date(alloc.assignDate).toLocaleDateString() : 'N/A';
-            const notes = alloc.issueNotes ? (alloc.issueNotes.length > 30 ? alloc.issueNotes.substring(0, 30) + '...' : alloc.issueNotes) : '-';
-            const statusBadge = alloc.status === 'Active' ? 'in-use' : 'in-stock';
-
-            tbody.innerHTML += `
-                <tr>
-                    <td><strong>${escapeHtml(alloc.employeeName)}</strong></td>
-                    <td style="color: var(--blue-primary); font-weight: 600;">${escapeHtml(alloc.assetTagNumber)}</td>
-                    <td>${escapeHtml(assignDate)}</td>
-                    <td>${escapeHtml(notes)}</td>
-                    <td><span class="status-badge ${statusBadge}">${escapeHtml(alloc.status)}</span></td>
-                    <td style="text-align: center; white-space: nowrap;">
-                        <button class="action-btn edit-btn" onclick="openEditAllocationModal('${escapeHtml(alloc._id)}')" title="Edit">
-                            <i class="fa-solid fa-pen"></i>
-                        </button>
-                        <button class="action-btn delete-btn" onclick="deleteAllocation('${escapeHtml(alloc._id)}')" title="Delete">
-                            <i class="fa-solid fa-trash"></i>
-                        </button>
-                    </td>
-                </tr>
-            `;
-        });
-
-    } catch (err) {
-        console.error('Error fetching allocations:', err);
-        const tbody = document.getElementById('all-allocations-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center" style="color: red;">Error loading allocations.</td></tr>';
-    }
-}
-
-// ====== RETURNS LOGIC ====== //
-
-document.getElementById('return-form').addEventListener('submit', async function (e) {
-    e.preventDefault();
-
-    const assetTagNumber = document.getElementById('ret-asset').value.trim();
-    const employeeName = document.getElementById('ret-employee').value.trim();
-    const returnDate = document.getElementById('ret-date').value;
-    const deviceCondition = document.getElementById('ret-condition').value;
-    const penaltyAmount = document.getElementById('ret-penalty').value || 0;
-    const notes = document.getElementById('ret-notes').value.trim();
-    const restockInput = document.getElementById('ret-auto-restock');
-    const autoRestock = restockInput ? restockInput.checked : true;
-
-    try {
-        const response = await fetch(API_URL + '/returns', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                assetTagNumber,
-                employeeName,
-                returnDate,
-                deviceCondition,
-                penaltyAmount: parseFloat(penaltyAmount),
-                notes,
-                autoRestock
-            })
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (response.ok) {
-            showToast(data.message || 'Asset returned successfully!', 'success');
-            document.getElementById('return-form').reset();
-
-            // Refresh dashboards and data
-            if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
-            if (typeof fetchAssets === 'function') fetchAssets();
-            if (typeof fetchAllocations === 'function') fetchAllocations();
-            if (typeof fetchReturns === 'function') fetchReturns();
-        } else {
-            showToast(data.message || 'Failed to process return', 'error');
-        }
-    } catch (err) {
-        console.error('Return Error:', err);
-        showToast('Server error processing return', 'error');
-    }
-});
-
-// Fetch and display returns history
-async function fetchReturns() {
-    try {
-        const tbody = document.getElementById('all-returns-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading returns...</td></tr>';
-
-        const response = await fetch(API_URL + '/returns' + window.getOwnershipQuery(true));
-        if (!response.ok) throw new Error('Failed to fetch returns');
-
-        const returns = await response.json();
-        if (!tbody) return;
-
-        tbody.innerHTML = '';
-
-        if (returns.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center">No returns found.</td></tr>';
-            return;
-        }
-
-        window.currentReturnsData = returns;
-        returns.forEach(ret => {
-            const returnDate = ret.returnDate ? new Date(ret.returnDate).toLocaleDateString() : 'N/A';
-            const notes = ret.notes ? (ret.notes.length > 30 ? ret.notes.substring(0, 30) + '...' : ret.notes) : '-';
-            const penalty = ret.penaltyAmount ? '$' + ret.penaltyAmount : '-';
-            let conditionColor = '#10B981';
-            if (['Damaged', 'Poor', 'Scrap'].includes(ret.deviceCondition)) conditionColor = '#EF4444';
-            else if (ret.deviceCondition === 'Fair') conditionColor = '#F59E0B';
-
-            tbody.innerHTML += `
-                <tr>
-                    <td style="color: var(--blue-primary); font-weight: 600;">${escapeHtml(ret.assetTagNumber)}</td>
-                    <td><strong>${escapeHtml(ret.employeeName)}</strong></td>
-                    <td>${escapeHtml(returnDate)}</td>
-                    <td><span style="font-weight: 600; color: ${conditionColor};">${escapeHtml(ret.deviceCondition || 'Unknown')}</span></td>
-                    <td style="color: var(--red-primary); font-weight: 600;">${escapeHtml(penalty)}</td>
-                    <td>${escapeHtml(notes)}</td>
-                    <td style="text-align: center; white-space: nowrap;">
-                        <button class="action-btn edit-btn" onclick="openEditReturnModal('${escapeHtml(ret._id)}')" title="Edit">
-                            <i class="fa-solid fa-pen"></i>
-                        </button>
-                        <button class="action-btn delete-btn" onclick="deleteReturn('${escapeHtml(ret._id)}')" title="Delete">
-                            <i class="fa-solid fa-trash"></i>
-                        </button>
-                    </td>
-                </tr>
-            `;
-        });
-
-    } catch (err) {
-        console.error('Error fetching returns:', err);
-        const tbody = document.getElementById('all-returns-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="color: red;">Error loading returns.</td></tr>';
-    }
-}
 
 // ====== WARRANTY LOGIC ====== //
 
@@ -1791,12 +1510,13 @@ function renderTable(assets) {
             const row = document.createElement('tr');
             row.setAttribute('data-status', status);
             row.innerHTML =
-                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><strong>' + escapeHtml(asset.assetTagNumber || 'N/A') + '</strong><br><small style="color:var(--text-muted);">' + escapeHtml(asset.srNo || '') + '</small></td>' +
+                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><strong>' + escapeHtml(asset.assetTagNumber || 'N/A') + '</strong><br><small style="color:var(--text-muted);">' + escapeHtml(asset.serialNumber || '') + '</small></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);">' + escapeHtml(asset.deviceType || 'N/A') + (asset.make ? ' <span style="color:var(--text-muted);">(' + escapeHtml(asset.make) + ')</span>' : '') + '</td>' +
 
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><div style="display:flex; flex-direction:column; gap:4px;"><span>' + (expiry && !isNaN(expiry.getTime()) ? expiry.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-') + '</span><span style="font-size:0.75rem; color:var(--text-muted); font-weight:500; background:#f1f5f9; padding:2px 6px; border-radius:4px; width:fit-content;">' + daysLeft + '</span></div></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><span class="warranty-badge ' + badgeClass + '">' + badgeText + '</span></td>' +
-                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><button class="vendor-btn" data-tag="' + escapeHtml(asset.assetTagNumber || '') + '" onclick="contactVendor(this.dataset.tag)"><i class="fa-solid fa-phone"></i> Contact Vendor</button></td>';
+                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><button class="vendor-btn" data-tag="' + escapeHtml(asset.assetTagNumber || '') + '" data-manager="' + escapeHtml(asset.vendorName || '') + '" data-user="' + escapeHtml(asset.assignedToName || '') + '" onclick="contactManager(this.dataset)"><i class="fa-solid fa-user-tie"></i> Contact Manager</button>' +
+                '<div style="margin-top:4px;font-size:.75rem;color:var(--text-muted);">' + (asset.vendorName ? escapeHtml(asset.vendorName) : 'Manager not set') + '</div></td>';
             tbody.appendChild(row);
         } catch (err) {
             tbody.insertAdjacentHTML('beforeend', '<tr><td colspan="5" style="color:red; padding:10px;">Error rendering asset ' + escapeHtml(asset.assetTagNumber) + ': ' + escapeHtml(err.message) + '</td></tr>');
@@ -1811,8 +1531,16 @@ function applyFilter(filter) {
     renderTable(allAssets);
 }
 
-function contactVendor(assetTag) {
-    showToast('Contact your vendor regarding asset: ' + assetTag, 'warning');
+// Warranty page: who to talk to about an asset's warranty - its Manager Name
+function contactManager(data) {
+    const tag = (data && data.tag) || 'this asset';
+    const manager = data && data.manager;
+    const user = data && data.user;
+    if (!manager) {
+        showToast('No manager set for ' + tag + '. Add one with Edit (Reports > pencil).', 'warning');
+        return;
+    }
+    showToast('Contact ' + manager + (user ? ' (manager of ' + user + ')' : '') + ' regarding asset: ' + tag, 'info');
 }
 
 async function loadWarrantyData() {
@@ -1866,9 +1594,9 @@ const REPORTS_SEARCH_KEYS = {
     tag: ['assetTagNumber'], serial: ['serialNumber'], sn: ['serialNumber'],
     type: ['deviceType'], device: ['deviceType'], make: ['make'], model: ['model'],
     status: ['status'], user: ['assignedToName'], name: ['assignedToName'],
-    emp: ['employeeId'], id: ['employeeId'], remark: ['remark'], sr: ['srNo'], vendor: ['vendorName']
+    emp: ['employeeId'], id: ['employeeId'], remark: ['remark'], manager: ['vendorName'], vendor: ['vendorName']
 };
-const REPORTS_SEARCH_FIELDS = ['srNo', 'assetTagNumber', 'serialNumber', 'deviceType', 'make', 'model', 'softwareCategory',
+const REPORTS_SEARCH_FIELDS = ['assetTagNumber', 'serialNumber', 'deviceType', 'make', 'model', 'softwareCategory',
     'status', 'assignedToName', 'employeeId', 'remark', 'vendorName', 'macAddress', 'processor', 'os'];
 
 const reportsState = { data: [], loaded: false, requestId: 0 };
@@ -2042,7 +1770,6 @@ function renderReports() {
     tbody.innerHTML = filtered.map(a => {
         const id = reportsEsc(a._id);
         return '<tr>' +
-            '<td>' + (a.srNo ? hl(a.srNo) : 'N/A') + '</td>' +
             '<td><strong>' + (a.assetTagNumber ? hl(a.assetTagNumber) : 'N/A') + '</strong></td>' +
             '<td>' + (a.serialNumber ? hl(a.serialNumber) : 'N/A') + '</td>' +
             '<td>' + (a.deviceType ? hl(a.deviceType) : 'N/A') + '</td>' +
@@ -2055,6 +1782,7 @@ function renderReports() {
             '<td><span class="status-badge ' + reportsStatusClass(a.status) + '">' + hl(a.status || 'Unknown') + '</span></td>' +
             '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + (a.assignedToName ? hl(a.assignedToName) : 'Unassigned') + '</td>' +
             '<td>' + (a.employeeId ? hl(a.employeeId) : '-') + '</td>' +
+            '<td>' + (a.vendorName ? hl(a.vendorName) : '-') + '</td>' +
             '<td>' +
             (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
             (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
@@ -2413,24 +2141,17 @@ const KPI_ASSET_CATEGORIES = {
     'Total': () => true,
     'In Use': a => a.status === 'In Use',
     'In Stock': a => a.status === 'In Stock',
-    'Repair': a => a.status === 'Under Repair',
     'Software': a => kpiType(a) === 'software',
     'Monitors': a => kpiType(a) === 'monitor' || kpiType(a) === 'monitors',
-    'Mouse': a => kpiType(a) === 'mouse',
-    'Keyboard': a => kpiType(a) === 'keyboard'
+    'Printers': a => kpiType(a) === 'printer' || kpiType(a) === 'printers'
 };
 // Device type filter only makes sense where a card mixes several types
-const KPI_DEVICE_FILTER_CATEGORIES = ['Total', 'In Use', 'In Stock', 'Repair'];
+const KPI_DEVICE_FILTER_CATEGORIES = ['Total', 'In Use', 'In Stock'];
 const KPI_TITLES = {
-    'Total': 'Total IT Assets', 'In Use': 'Assets In Use', 'In Stock': 'Assets In Stock', 'Repair': 'Under Repair',
-    'Software': 'Software Licenses', 'Monitors': 'Total Monitors', 'Mouse': 'Total Mouse', 'Keyboard': 'Total Keyboards',
-    'Allocations': 'Total Allocations', 'Returns': 'Total Returns'
+    'Total': 'Total IT Assets', 'In Use': 'Assets In Use', 'In Stock': 'Assets In Stock',
+    'Software': 'Software Licenses', 'Monitors': 'Total Monitors', 'Printers': 'Total Printers'
 };
-const KPI_SEARCH_FIELDS = {
-    Allocations: ['employeeName', 'assetTagNumber', 'issueNotes', 'status'],
-    Returns: ['assetTagNumber', 'employeeName', 'deviceCondition', 'missingAccessories', 'notes'],
-    assets: REPORTS_SEARCH_FIELDS
-};
+const KPI_SEARCH_FIELDS = { assets: REPORTS_SEARCH_FIELDS };
 
 const kpiState = { category: null, rows: [], requestId: 0 };
 
@@ -2439,8 +2160,6 @@ function kpiType(asset) {
 }
 
 function kpiRowDate(row) {
-    if (kpiState.category === 'Allocations') return reportsValidDate(row.assignDate);
-    if (kpiState.category === 'Returns') return reportsValidDate(row.returnDate) || reportsValidDate(row.createdAt);
     return reportsDate(row);
 }
 
@@ -2463,7 +2182,6 @@ window.openKpiModal = async function (category) {
     const modal = document.getElementById('kpi-modal');
     const tbody = document.getElementById('kpi-modal-body');
     const countEl = document.getElementById('kpi-count');
-    const isAssets = !!KPI_ASSET_CATEGORIES[category];
     document.getElementById('kpi-modal-title').innerText = KPI_TITLES[category] || (category + ' Assets');
 
     const deviceFilter = document.getElementById('kpi-filter-device');
@@ -2476,7 +2194,7 @@ window.openKpiModal = async function (category) {
     renderKpiHead();
     if (!reopening || !kpiState.rows.length) {
         kpiState.rows = [];
-        tbody.innerHTML = '<tr><td colspan="13" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
     }
     if (countEl) countEl.textContent = 'Loading…';
 
@@ -2489,16 +2207,14 @@ window.openKpiModal = async function (category) {
 
     const requestId = ++kpiState.requestId;
     try {
-        const endpoint = category === 'Allocations' ? '/allocations' : category === 'Returns' ? '/returns' : '/assets';
-        const response = await fetch(API_URL + endpoint + window.getOwnershipQuery(true));
+        const response = await fetch(API_URL + '/assets' + window.getOwnershipQuery(true));
         if (!response.ok) throw new Error('Failed to fetch data (' + response.status + ')');
         const data = await response.json();
         if (requestId !== kpiState.requestId) return; // a newer card/refresh superseded this load
 
-        const list = Array.isArray(data) ? data : [];
-        if (category === 'Allocations') window.currentAllocationsData = list;
-        if (category === 'Returns') window.currentReturnsData = list;
-        kpiState.rows = isAssets ? list.filter(KPI_ASSET_CATEGORIES[category]) : list;
+        const list = Array.isArray(data) ? data : (data.assets || data.data || []);
+        const matches = KPI_ASSET_CATEGORIES[category] || (() => true);
+        kpiState.rows = list.filter(matches);
 
         if (deviceFilter && !deviceFilter.hidden) {
             const types = new Map();
@@ -2515,24 +2231,17 @@ window.openKpiModal = async function (category) {
         console.error('Error fetching KPI data:', error);
         showToast('Database loading failed. Is the backend running?', 'error');
         if (countEl) countEl.textContent = '';
-        tbody.innerHTML = '<tr><td colspan="13" class="inventory-empty" style="color:#dc2626;">Failed to load data: ' + reportsEsc(error.message) + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14" class="inventory-empty" style="color:#dc2626;">Failed to load data: ' + reportsEsc(error.message) + '</td></tr>';
     }
 };
 
 function renderKpiHead() {
     const thead = document.getElementById('kpi-modal-thead');
     const category = kpiState.category;
-    let cols;
-    if (category === 'Allocations') {
-        cols = ['Employee', 'Asset Tag', 'Assign Date', 'Expected Return', 'Status', 'Notes', 'Actions'];
-    } else if (category === 'Returns') {
-        cols = ['Asset Tag', 'Returned By', 'Date', 'Condition', 'Penalty', 'Notes', 'Actions'];
-    } else {
-        const isSoftware = category === 'Software';
-        cols = ['SR No', 'Asset Tag', isSoftware ? 'Software License Key' : 'Serial/Key']
-            .concat(isSoftware ? [] : ['Device Type'])
-            .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Assign NAME', 'Emp ID', 'Actions']);
-    }
+    const isSoftware = category === 'Software';
+    const cols = ['Asset Tag', isSoftware ? 'Software License Key' : 'Serial/Key']
+        .concat(isSoftware ? [] : ['Device Type'])
+        .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Employee Name', 'Emp ID', 'Manager Name', 'Actions']);
     thead.innerHTML = '<tr>' + cols.map(c => '<th' + (c === 'Actions' ? ' style="text-align:center;"' : '') + '>' + c + '</th>').join('') + '</tr>';
     return cols.length;
 }
@@ -2542,12 +2251,11 @@ function renderKpiRows() {
     if (!category) return;
     const tbody = document.getElementById('kpi-modal-body');
     const countEl = document.getElementById('kpi-count');
-    const colCount = document.querySelectorAll('#kpi-modal-thead th').length || 13;
+    const colCount = document.querySelectorAll('#kpi-modal-thead th').length || 14;
     const val = id => document.getElementById(id)?.value || '';
     const day = val('kpi-filter-day'), month = val('kpi-filter-month'), year = val('kpi-filter-year');
     const device = document.getElementById('kpi-filter-device')?.hidden ? '' : val('kpi-filter-device');
-    const isAssets = !!KPI_ASSET_CATEGORIES[category];
-    const searchFields = isAssets ? KPI_SEARCH_FIELDS.assets : KPI_SEARCH_FIELDS[category];
+    const searchFields = KPI_SEARCH_FIELDS.assets;
     const terms = parseReportsQuery(val('kpi-filter-search')).map(t =>
         t.fields === REPORTS_SEARCH_FIELDS ? Object.assign({}, t, { fields: searchFields }) : t);
 
@@ -2582,51 +2290,13 @@ function renderKpiRows() {
 
     const hl = v => reportsHighlight(v, terms);
     const cell = (v, fallback) => (v || v === 0 ? hl(v) : fallback);
-    const closeThen = 'document.getElementById(\'kpi-modal\').style.display=\'none\';';
-
-    let html;
-    if (category === 'Allocations') {
-        html = filtered.map(a => {
-            const id = reportsEsc(a._id);
-            return '<tr>' +
-                '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + cell(a.employeeName, '-') + '</td>' +
-                '<td><strong>' + cell(a.assetTagNumber, '-') + '</strong></td>' +
-                '<td>' + kpiFmtDate(a.assignDate) + '</td>' +
-                '<td>' + kpiFmtDate(a.expectedReturnDate) + '</td>' +
-                '<td><span class="status-badge ' + (a.status === 'Returned' ? 'returned' : 'in-use') + '">' + cell(a.status || 'Active', '-') + '</span></td>' +
-                '<td title="' + reportsEsc(a.issueNotes || '') + '">' + cell(a.issueNotes, '-') + '</td>' +
-                '<td style="text-align:center; white-space:nowrap;">' +
-                '<button class="icon-action" title="Edit" onclick="openEditAllocationModal(\'' + id + '\'); ' + closeThen + '"><i class="fa-solid fa-pen"></i></button>' +
-                '<button class="icon-action danger" title="Delete" onclick="deleteAllocation(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' +
-                '</td></tr>';
-        }).join('');
-    } else if (category === 'Returns') {
-        html = filtered.map(r => {
-            const id = reportsEsc(r._id);
-            let color = '#10B981';
-            if (['Damaged', 'Poor', 'Scrap'].includes(r.deviceCondition)) color = '#EF4444';
-            else if (r.deviceCondition === 'Fair') color = '#F59E0B';
-            return '<tr>' +
-                '<td><strong>' + cell(r.assetTagNumber, '-') + '</strong></td>' +
-                '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + cell(r.employeeName, 'N/A') + '</td>' +
-                '<td>' + kpiFmtDate(r.returnDate) + '</td>' +
-                '<td><span style="font-weight:600; color:' + color + ';">' + cell(r.deviceCondition, '-') + '</span></td>' +
-                '<td style="color:#dc2626; font-weight:600;">' + (r.penaltyAmount ? '₹' + reportsEsc(r.penaltyAmount) : '-') + '</td>' +
-                '<td title="' + reportsEsc(r.notes || '') + '">' + cell(r.notes, '-') + '</td>' +
-                '<td style="text-align:center; white-space:nowrap;">' +
-                '<button class="icon-action" title="Edit" onclick="openEditReturnModal(\'' + id + '\'); ' + closeThen + '"><i class="fa-solid fa-pen"></i></button>' +
-                '<button class="icon-action danger" title="Delete" onclick="deleteReturn(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' +
-                '</td></tr>';
-        }).join('');
-    } else {
-        const isSoftware = category === 'Software';
-        const canEdit = kpiPermission('edit_asset');
-        const canDelete = kpiPermission('delete_asset');
-        html = filtered.map(a => {
+    const isSoftware = category === 'Software';
+    const canEdit = kpiPermission('edit_asset');
+    const canDelete = kpiPermission('delete_asset');
+    const html = filtered.map(a => {
             const id = reportsEsc(a._id);
             const makeModel = [a.make, a.model && a.model !== a.make ? a.model : ''].filter(Boolean).join(' ');
             return '<tr>' +
-                '<td>' + cell(a.srNo, '-') + '</td>' +
                 '<td><strong>' + cell(a.assetTagNumber, '-') + '</strong></td>' +
                 '<td>' + cell(a.serialNumber, '-') + '</td>' +
                 (isSoftware ? '' : '<td>' + cell(a.deviceType, '-') + '</td>') +
@@ -2637,12 +2307,12 @@ function renderKpiRows() {
                 '<td><span class="status-badge ' + reportsStatusClass(a.status) + '">' + cell(a.status, '-') + '</span></td>' +
                 '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + cell(a.assignedToName, 'Unassigned') + '</td>' +
                 '<td>' + cell(a.employeeId, '-') + '</td>' +
+                '<td>' + cell(a.vendorName, '-') + '</td>' +
                 '<td style="text-align:center; white-space:nowrap;">' +
                 (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
                 (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
                 '</td></tr>';
-        }).join('');
-    }
+    }).join('');
     tbody.innerHTML = html;
 }
 
@@ -2839,6 +2509,15 @@ window.openEditModal = async function (id) {
         }
         const asset = await response.json();
 
+        // <input type="date"> wants YYYY-MM-DD in LOCAL time. toISOString() would give the UTC
+        // day, which in India is the previous day for imported (local-midnight) dates.
+        const toDateInput = (raw) => {
+            const d = reportsValidDate(raw);
+            if (!d) return '';
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        };
+        const setVal = (elId, value) => { const el = document.getElementById(elId); if (el) el.value = value; };
+
         document.getElementById('edit-asset-id').value = asset._id;
         document.getElementById('edit-assetTagNumber').value = asset.assetTagNumber || '';
         document.getElementById('edit-serialNumber').value = asset.serialNumber || '';
@@ -2848,14 +2527,22 @@ window.openEditModal = async function (id) {
         document.getElementById('edit-model').value = '';
         document.getElementById('edit-assignedToName').value = asset.assignedToName || '';
         document.getElementById('edit-employeeId').value = asset.employeeId || '';
+        const editManager = document.getElementById('edit-vendorName');
+        if (editManager) editManager.value = asset.vendorName || '';
+        setVal('edit-deviceType', asset.deviceType || '');
+        setVal('edit-purchaseDate', toDateInput(asset.purchaseDate));
+        setVal('edit-remark', asset.remark || '');
+        // Same rule as the dashboard: anything that isn't Rental counts as VPEL
+        setVal('edit-ownership', /rent/i.test(asset.ownership || '') ? 'Rental' : 'VPEL');
+        // A status the list doesn't know is added as an option, so Save never silently changes it
+        const statusSel = document.getElementById('edit-status');
+        if (statusSel && asset.status && ![...statusSel.options].some(o => o.value === asset.status)) {
+            statusSel.add(new Option(asset.status, asset.status));
+        }
         document.getElementById('edit-assignedBy').value = asset.assignedBy || '';
         document.getElementById('edit-status').value = asset.status || 'In Stock';
 
-        if (asset.warrantyEndDate) {
-            document.getElementById('edit-warrantyEndDate').value = new Date(asset.warrantyEndDate).toISOString().split('T')[0];
-        } else {
-            document.getElementById('edit-warrantyEndDate').value = '';
-        }
+        document.getElementById('edit-warrantyEndDate').value = toDateInput(asset.warrantyEndDate);
 
         const modal = document.getElementById('edit-asset-modal');
         modal.style.display = 'flex';
@@ -2881,9 +2568,20 @@ window.submitEditForm = async function (e) {
         status: document.getElementById('edit-status').value,
         assignedToName: document.getElementById('edit-assignedToName') ? document.getElementById('edit-assignedToName').value.trim() : '',
         employeeId: document.getElementById('edit-employeeId') ? document.getElementById('edit-employeeId').value.trim() : '',
+        // Manager Name (stored in the vendorName field — see models/Asset.js)
+        ...(document.getElementById('edit-vendorName') ? { vendorName: document.getElementById('edit-vendorName').value.trim() } : {}),
         assignedBy: document.getElementById('edit-assignedBy') ? document.getElementById('edit-assignedBy').value.trim() : '',
-        warrantyEndDate: document.getElementById('edit-warrantyEndDate').value || undefined
+        deviceType: document.getElementById('edit-deviceType').value.trim(),
+        remark: document.getElementById('edit-remark').value.trim(),
+        ownership: document.getElementById('edit-ownership').value === 'Rental' ? 'Rental' : 'VPEL',
+        // Clearing a date box clears the date (null), instead of silently keeping the old one
+        purchaseDate: document.getElementById('edit-purchaseDate').value || null,
+        warrantyEndDate: document.getElementById('edit-warrantyEndDate').value || null
     };
+    if (!updatedData.deviceType) {
+        showToast('Device Type is required.', 'warning');
+        return;
+    }
 
     try {
         const response = await fetch(API_URL + '/assets/' + id, {
@@ -3022,16 +2720,20 @@ window.importExcelFile = async function (input) {
 
 window.openExportModal = function () {
     const modal = document.getElementById('export-modal');
+    if (!modal) return window.exportReportsToExcel();
     modal.style.display = 'flex';
     void modal.offsetWidth;
     modal.style.opacity = '1';
-    modal.querySelector('.modal-content').style.transform = 'scale(1)';
+    const content = modal.querySelector('.modal-content');
+    if (content) content.style.transform = 'scale(1)';
 };
 
 window.closeExportModal = function () {
     const modal = document.getElementById('export-modal');
+    if (!modal) return;
     modal.style.opacity = '0';
-    modal.querySelector('.modal-content').style.transform = 'scale(0.95)';
+    const content = modal.querySelector('.modal-content');
+    if (content) content.style.transform = 'scale(0.95)';
     setTimeout(() => {
         modal.style.display = 'none';
     }, 300);
@@ -3059,88 +2761,231 @@ function downloadCsv(filename, headers, rows) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-window.exportData = async function (type) {
-    if (!['assets', 'allocations', 'returns'].includes(type)) return;
-    showToast('Preparing export for ' + type + '...', 'info');
-    try {
-        const response = await fetch(API_URL + '/' + type);
-        if (!response.ok) {
-            throw new Error(await apiErrorMessage(response, 'Export failed. Data might not be available.'));
-        }
+// ===================== ASSET EXPORT LAYOUT =====================
+// One place that defines what an asset export looks like, so the Excel file, the
+// KPI export and the PDF all carry the same columns in the same order — and that
+// order is exactly the Reports table on screen, so the file always matches the view.
+//   Asset Tag | Serial/Key | Device Type | Make & Model | Assign Date |
+//   Valid Date | Remark | Status | Employee Name | Employee ID | Manager Name | Ownership
+// The header names are also the ones the Excel importer understands, so a file
+// exported here can be edited and imported straight back in.
+// 'Make & Model' as one cell; the model is dropped when it only repeats the make
+const exportMakeModel = (a) => {
+    const make = String(a.make || '').trim();
+    const model = String(a.model || '').trim();
+    if (make && model && model.toLowerCase() !== make.toLowerCase()) return make + ' ' + model;
+    return make || model || '';
+};
 
+// Date columns return a real Date. Excel gets a true date cell (sorts and filters
+// properly, no text dates); CSV and PDF get dd/mm/yyyy through exportText().
+const ASSET_EXPORT_COLUMNS = [
+    { header: 'Asset Tag', type: 'tag', value: a => a.assetTagNumber || '' },
+    { header: 'Serial/Key', type: 'text', value: a => a.serialNumber || '' },
+    { header: 'Device Type', type: 'text', value: a => a.deviceType || '' },
+    { header: 'Make & Model', type: 'text', value: exportMakeModel },
+    { header: 'Assign Date', type: 'date', value: a => reportsValidDate(a.purchaseDate) },
+    { header: 'Valid Date', type: 'date', value: a => reportsValidDate(a.warrantyEndDate) },
+    { header: 'Remark', type: 'text', value: a => a.remark || '' },
+    { header: 'Status', type: 'status', value: a => a.status || '' },
+    { header: 'Employee Name', type: 'text', value: a => a.assignedToName || '' },
+    { header: 'Employee ID', type: 'text', value: a => a.employeeId || '' },
+    { header: 'Manager Name', type: 'text', value: a => a.vendorName || '' },
+    // Ownership decides VPEL vs Rental on re-import. Legacy rows ('Owned', 'VIRTUOSO',
+    // blank) are VPEL everywhere in the app, so they export as VPEL too.
+    { header: 'Ownership', type: 'ownership', value: a => (/rent/i.test(a.ownership || '') ? 'Rental' : 'VPEL') }
+];
+
+const exportHeaders = () => ASSET_EXPORT_COLUMNS.map(col => col.header);
+const exportRow = (asset) => ASSET_EXPORT_COLUMNS.map(col => col.value(asset));
+// Anywhere a cell has to be plain text (CSV, PDF), dates print as dd/mm/yyyy
+const exportText = (value) => {
+    if (value instanceof Date) return value.toLocaleDateString('en-GB');
+    return value == null ? '' : String(value);
+};
+
+// ===================== EXCEL WRITER (STYLED) =====================
+// Palette: yellow header band, as requested, with dark text so it stays readable
+// when printed in black and white.
+const XL_YELLOW = 'FFFFD400';      // header fill
+const XL_HEADER_TEXT = 'FF1F2937'; // near-black
+const XL_GRID = 'FFD1D5DB';        // cell borders
+const XL_BAND = 'FFFFFBEA';        // soft cream band on every second row
+const XL_TEXT = 'FF1F2937';
+const XL_STATUS_COLORS = {
+    'in use': 'FF15803D', 'in stock': 'FF1D4ED8', 'under repair': 'FFB45309',
+    'returned': 'FF4B5563', 'lost': 'FFB91C1C', 'damaged': 'FFB91C1C', 'scrapped': 'FF7E22CE'
+};
+
+// Day-only Excel serial, so a date cell can never drift across a timezone
+const excelSerial = (d) =>
+    Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000);
+
+const xlBorder = (color) => ({
+    top: { style: 'thin', color: { rgb: color } },
+    bottom: { style: 'thin', color: { rgb: color } },
+    left: { style: 'thin', color: { rgb: color } },
+    right: { style: 'thin', color: { rgb: color } }
+});
+
+// Writes a real .xlsx through SheetJS (xlsx-js-style carries the cell styling).
+// If the library was blocked (offline, ad blocker) or the write fails for any
+// reason, the same rows still go out as a CSV rather than failing silently.
+// `columns` is ASSET_EXPORT_COLUMNS; `rows` holds the raw values from exportRow().
+function downloadExcel(filename, sheetName, columns, rows) {
+    const headers = columns.map(col => col.header);
+    const csvRows = () => rows.map(r => r.map(exportText));
+    if (!window.XLSX || !window.XLSX.utils) {
+        downloadCsv(filename.replace(/\.xlsx$/i, '.csv'), headers, csvRows());
+        showToast('Excel library unavailable — downloaded a CSV instead.', 'warning');
+        return;
+    }
+    try {
+        const XL = window.XLSX;
+        const HEADER_PT = 12;
+        const BODY_PT = 11;
+        const sheet = XL.utils.aoa_to_sheet([headers]);
+        const lastRow = rows.length; // row 0 is the header
+
+        const headerStyle = {
+            font: { name: 'Calibri', sz: HEADER_PT, bold: true, color: { rgb: XL_HEADER_TEXT } },
+            fill: { patternType: 'solid', fgColor: { rgb: XL_YELLOW } },
+            alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+            border: xlBorder('FFB58900')
+        };
+
+        // Header row
+        headers.forEach((head, c) => {
+            const ref = XL.utils.encode_cell({ r: 0, c });
+            sheet[ref] = { t: 's', v: String(head), s: headerStyle };
+        });
+
+        // Body
+        rows.forEach((row, i) => {
+            const r = i + 1;
+            const banded = i % 2 === 1;
+            columns.forEach((col, c) => {
+                const ref = XL.utils.encode_cell({ r, c });
+                const raw = row[c];
+                const style = {
+                    font: { name: 'Calibri', sz: BODY_PT, color: { rgb: XL_TEXT } },
+                    alignment: { vertical: 'center', horizontal: 'left', wrapText: false },
+                    border: xlBorder(XL_GRID)
+                };
+                if (banded) style.fill = { patternType: 'solid', fgColor: { rgb: XL_BAND } };
+
+                let cell;
+                if (col.type === 'date' && raw instanceof Date) {
+                    style.alignment.horizontal = 'center';
+                    cell = { t: 'n', v: excelSerial(raw), z: 'dd-mmm-yyyy' };
+                } else {
+                    const text = exportText(raw);
+                    if (col.type === 'tag') style.font.bold = true;
+                    if (col.type === 'ownership') {
+                        style.alignment.horizontal = 'center';
+                        style.font = Object.assign({}, style.font, { bold: true,
+                            color: { rgb: text === 'Rental' ? 'FFC2410C' : 'FF1D4ED8' } });
+                    }
+                    if (col.type === 'status') {
+                        style.alignment.horizontal = 'center';
+                        const tone = XL_STATUS_COLORS[text.trim().toLowerCase()];
+                        if (tone) style.font = Object.assign({}, style.font, { color: { rgb: tone }, bold: true });
+                    }
+                    cell = { t: 's', v: text };
+                }
+                cell.s = style;
+                sheet[ref] = cell;
+            });
+        });
+
+        sheet['!ref'] = XL.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastRow, c: Math.max(headers.length - 1, 0) } });
+
+        // Column widths measured on the first 400 rows, so nothing lands clipped or as ####
+        sheet['!cols'] = columns.map((col, i) => {
+            let chars = col.header.length + 4; // room for the autofilter arrow
+            rows.slice(0, 400).forEach(r => { chars = Math.max(chars, exportText(r[i]).length); });
+            return { wch: Math.min(46, Math.max(12, chars + 2)) };
+        });
+
+        // Taller header band, comfortable body rows
+        sheet['!rows'] = [{ hpt: 28 }].concat(rows.map(() => ({ hpt: 19 })));
+
+        // Filter dropdowns on every header cell
+        sheet['!autofilter'] = { ref: sheet['!ref'] };
+
+        const book = XL.utils.book_new();
+        XL.utils.book_append_sheet(book, sheet, String(sheetName || 'Sheet1').slice(0, 31));
+        XL.writeFile(book, filename);
+    } catch (err) {
+        console.error('Excel export failed, falling back to CSV', err);
+        downloadCsv(filename.replace(/\.xlsx$/i, '.csv'), headers, csvRows());
+        showToast('Excel file could not be written — downloaded a CSV instead.', 'warning');
+    }
+}
+
+function assetExportFilename(prefix) {
+    const scope = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All'
+        ? '_' + window.currentOwnershipFilter : '';
+    return String(prefix).replace(/\s+/g, '_') + scope + '_' + new Date().toISOString().split('T')[0] + '.xlsx';
+}
+
+// rows are plain asset records — whatever the screen is currently showing
+function exportAssetsWorkbook(rows, prefix) {
+    const body = rows.map(exportRow);
+    downloadExcel(assetExportFilename(prefix), 'Asset Register', ASSET_EXPORT_COLUMNS, body);
+    showToast('Exported ' + rows.length + (rows.length === 1 ? ' asset.' : ' assets.'), 'success');
+}
+
+// Reports screen: exports exactly the rows the filters and search have left on screen,
+// so what you see is what lands in the file.
+window.exportReportsToExcel = function () {
+    const rows = window.currentReportsFilteredData;
+    if (Array.isArray(rows) && rows.length) {
+        exportAssetsWorkbook(rows, 'Asset_Register');
+        return;
+    }
+    if (reportsState.loaded && !reportsState.data.length) {
+        showToast('There are no assets in the register yet.', 'warning');
+        return;
+    }
+    if (reportsState.loaded) {
+        showToast('No assets match the current filters — clear them and try again.', 'warning');
+        return;
+    }
+    window.exportData('assets'); // table hasn't loaded yet: pull the register straight from the server
+};
+
+// Fallback path (and the Export Data dialog): fetch the register for the selected
+// ownership scope. cache: 'no-store' skips the app's 60s fetch cache so the file can
+// never be built from a stale or half-read response.
+window.exportData = async function (type) {
+    if (type && type !== 'assets') return;
+    showToast('Preparing Excel export…', 'info');
+    try {
+        const response = await fetch(API_URL + '/assets' + window.getOwnershipQuery(), { cache: 'no-store' });
+        if (!response.ok) throw new Error(await apiErrorMessage(response, 'Export failed. Could not read the asset list.'));
         const data = await response.json();
-        if (!Array.isArray(data) || data.length === 0) {
-            showToast('No data available to export.', 'error');
+        const rows = Array.isArray(data) ? data : (data.assets || data.data || []);
+        if (!rows.length) {
+            showToast('There are no assets in this ownership scope to export.', 'warning');
             return;
         }
-
-        // Every field that appears in any record, not only the first one
-        const headers = [...new Set(data.flatMap(row => Object.keys(row)))].filter(k => k !== '__v' && k !== '_id');
-        downloadCsv(type + '_export_' + new Date().toISOString().split('T')[0] + '.csv', headers, data.map(row => headers.map(h => row[h])));
-
-        showToast('Export successful!', 'success');
+        exportAssetsWorkbook(rows, 'Asset_Register');
         closeExportModal();
     } catch (err) {
         console.error(err);
-        showToast(err.message || 'Export failed. Data might not be available.', 'error');
+        showToast(err.message || 'Export failed. Could not read the asset list.', 'error');
     }
 };
+
+// KPI popup: exports the filtered rows behind the card that is open
 window.exportKpiData = function () {
-    const data = window.currentKpiFilteredData;
-    if (!data || data.length === 0) {
-        if (window.showToast) window.showToast('No data available to export.', 'warning');
+    const rows = window.currentKpiFilteredData;
+    if (!Array.isArray(rows) || !rows.length) {
+        showToast('Nothing to export — no records match the current filters.', 'warning');
         return;
     }
-
-    let headers = [];
-    if (window.currentKpiCategory === 'Allocations') {
-        headers = ['Employee Name', 'Asset Tag Number', 'Assign Date', 'Expected Return Date', 'Issue Notes'];
-    } else if (window.currentKpiCategory === 'Returns') {
-        headers = ['Asset Tag Number', 'Returned By', 'Return Date', 'Device Condition', 'Penalty Amount', 'Notes'];
-    } else {
-        headers = ['SR No', 'Asset Tag', 'Serial/Key', 'Device Type', 'Make & Model', 'Purchase Date', 'Warranty End', 'Remark', 'Status', 'Assign Name', 'Employee ID'];
-    }
-
-    const rows = data.map(item => {
-        let row = [];
-        if (window.currentKpiCategory === 'Allocations') {
-            row = [
-                item.employeeName || '',
-                item.assetTagNumber || '',
-                item.assignDate ? new Date(item.assignDate).toLocaleDateString() : '',
-                item.expectedReturnDate ? new Date(item.expectedReturnDate).toLocaleDateString() : '',
-                item.issueNotes || ''
-            ];
-        } else if (window.currentKpiCategory === 'Returns') {
-            row = [
-                item.assetTagNumber || '',
-                item.employeeName || '',
-                item.returnDate ? new Date(item.returnDate).toLocaleDateString() : '',
-                item.deviceCondition || '',
-                item.penaltyAmount || '',
-                item.notes || ''
-            ];
-        } else {
-            row = [
-                item.srNo || '',
-                item.assetTagNumber || '',
-                item.serialNumber || '',
-                item.deviceType || '',
-                (item.make || '') + ' ' + (item.model || ''),
-                item.purchaseDate ? new Date(item.purchaseDate).toLocaleDateString() : '',
-                item.warrantyEndDate ? new Date(item.warrantyEndDate).toLocaleDateString() : '',
-                item.remark || '',
-                item.status || '',
-                item.assignedToName || '',
-                item.employeeId || ''
-            ];
-        }
-        return row;
-    });
-
-    // Blob download: a data: URI would cut the file at the first "#" in any cell
-    const filename = (window.currentKpiCategory || 'Export') + '_Assets_' + new Date().toISOString().split('T')[0] + '.csv';
-    downloadCsv(filename, headers, rows);
+    exportAssetsWorkbook(rows, (window.currentKpiCategory || 'Assets') + '_Assets');
 };
 
 window.exportReportsToPDF = function () {
@@ -3166,29 +3011,20 @@ window.exportReportsToPDF = function () {
     doc.setTextColor(100, 116, 139);
     doc.text("Generated on: " + new Date().toLocaleString(), 14, 30);
 
-    const headers = [['SR No', 'Asset Tag', 'Serial/Key', 'Device Type', 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Assign Name', 'Emp ID']];
-    const body = data.map(item => [
-        item.srNo || '-',
-        item.assetTagNumber || '-',
-        item.serialNumber || '-',
-        item.deviceType || '-',
-        (item.make || '') + ' ' + (item.model || ''),
-        item.purchaseDate ? new Date(item.purchaseDate).toLocaleDateString() : '-',
-        item.warrantyEndDate ? new Date(item.warrantyEndDate).toLocaleDateString() : '-',
-        item.remark || '-',
-        item.status || '-',
-        item.assignedToName || 'Unassigned',
-        item.employeeId || '-'
-    ]);
+    // Same columns, same order as the Excel export - ASSET_EXPORT_COLUMNS is the
+    // single source - and the same yellow header band. Blanks stay blank.
+    const headers = [exportHeaders()];
+    const body = data.map(item => exportRow(item).map(exportText));
 
     doc.autoTable({
         head: headers,
         body: body,
         startY: 35,
         theme: 'grid',
-        styles: { fontSize: 8, cellPadding: 3, textColor: [51, 65, 85] },
-        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
+        styles: { fontSize: 8, cellPadding: 2.5, textColor: [31, 41, 55], valign: 'middle' },
+        headStyles: { fillColor: [255, 212, 0], textColor: [31, 41, 55], fontStyle: 'bold', halign: 'center' },
+        alternateRowStyles: { fillColor: [255, 251, 234] },
+        columnStyles: { 0: { fontStyle: 'bold' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 7: { halign: 'center' }, 11: { halign: 'center', fontStyle: 'bold' } },
         margin: { top: 35 }
     });
 

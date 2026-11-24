@@ -190,8 +190,18 @@
 }
 
 .kpi-sub {
-    font-size: .8rem;
-    color: #475569;
+    margin-top: 3px;
+    font-size: .7rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The part of the breakdown that names a number, e.g. "VPEL 300 + Rental 314" */
+.kpi-sub strong {
+    font-weight: 800;
+    color: var(--tone);
 }
 
 .kpi-art {

@@ -125,16 +125,12 @@ app.use('/api', async (req, res, next) => {
 // Routes
 const authRoutes = require('./routes/auth');
 const assetRoutes = require('./routes/assets');
-const allocationRoutes = require('./routes/allocations');
-const returnRoutes = require('./routes/returns');
 const roleRoutes = require('./routes/roles');
 const userRoutes = require('./routes/users');
 const profileRoutes = require('./routes/profile');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/assets', assetRoutes);
-app.use('/api/allocations', allocationRoutes);
-app.use('/api/returns', returnRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/profile', profileRoutes);
@@ -154,8 +150,43 @@ app.get('*', (req, res) => {
 
 // Start Server
 if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`🚀 Server running on http://localhost:${PORT}`);
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.log(`⚠️  Port ${PORT} is in use. Killing the old process...`);
+      const { execSync } = require('child_process');
+      try {
+        // Find and kill the process occupying the port (Windows)
+        const result = execSync(`netstat -ano | findstr ":${PORT}" | findstr "LISTENING"`, { encoding: 'utf8' });
+        const lines = result.trim().split('\n');
+        const pids = new Set();
+        for (const line of lines) {
+          const parts = line.trim().split(/\s+/);
+          const pid = parts[parts.length - 1];
+          if (pid && pid !== String(process.pid)) pids.add(pid);
+        }
+        for (const pid of pids) {
+          try {
+            execSync(`taskkill /PID ${pid} /F`, { encoding: 'utf8' });
+            console.log(`   ✅ Killed old process (PID ${pid})`);
+          } catch (e) { /* already dead */ }
+        }
+        // Wait a moment then retry
+        setTimeout(() => {
+          app.listen(PORT, () => {
+            console.log(`🚀 Server running on http://localhost:${PORT}`);
+          });
+        }, 1000);
+      } catch (e) {
+        console.error(`❌ Could not free port ${PORT}. Please run: taskkill /IM node.exe /F`);
+        process.exit(1);
+      }
+    } else {
+      throw err;
+    }
   });
 }
 

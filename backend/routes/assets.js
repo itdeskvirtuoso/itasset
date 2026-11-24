@@ -2,8 +2,6 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Asset = require('../models/Asset');
-const Return = require('../models/Return');
-const Allocation = require('../models/Allocation');
 const multer = require('multer');
 const XLSX = require('xlsx');
 const auth = require('../middleware/auth');
@@ -14,7 +12,7 @@ router.use(auth);
 
 // Fields a client may set on an asset; everything else (_id, timestamps, ...) is ignored
 const ASSET_FIELDS = [
-  'srNo', 'assetTagNumber', 'serialNumber', 'deviceType', 'make', 'softwareCategory', 'model',
+  'assetTagNumber', 'serialNumber', 'deviceType', 'make', 'softwareCategory', 'model',
   'processor', 'generation', 'ram', 'storage', 'os', 'macAddress', 'ownership', 'vendorName',
   'purchaseDate', 'warrantyEndDate', 'status', 'assignedToName', 'employeeId', 'assignedBy', 'remark'
 ];
@@ -119,15 +117,23 @@ function mapStatus(raw) {
   return null;
 }
 
+// Two buckets only: anything that isn't rented belongs to VPEL.
 function mapOwnership(raw) {
   const value = String(raw || '').trim().toLowerCase();
-  if (value.includes('rent')) return 'Rental';
-  if (value.includes('vpel') || value.includes('virtuoso')) return 'VIRTUOSO';
-  return 'Owned';
+  return value.includes('rent') ? 'Rental' : 'VPEL';
+}
+
+// Ownership filter for a query. "Rental" matches rented assets; "VPEL" matches
+// everything else — including legacy rows saved as 'Owned', 'VIRTUOSO' or blank —
+// so the VPEL and Rental counts always sum to the total.
+function ownershipFilter(value) {
+  const scope = String(value || '').trim();
+  if (!scope || scope === 'All') return {};
+  if (/rent/i.test(scope)) return { ownership: 'Rental' };
+  return { ownership: { $ne: 'Rental' } };
 }
 
 function mapRowToAsset(row, sheetDeviceType) {
-  const srNo = findColumnValue(row, ['srno', 'slno', 'sno']) || '';
   const assetTagNumber = findColumnValue(row, ['assettag', 'tagno', 'tagnumber', 'assetno']) || '';
   const serialNumber = findColumnValue(row, ['serialnumber', 'serialno', 'assetsrno', 'assetserial', 'key', 'licensekey', 'serialkey']) || '';
   let make = findColumnValue(row, ['make', 'brand', 'manufacturer']) || '';
@@ -154,7 +160,12 @@ function mapRowToAsset(row, sheetDeviceType) {
   const os = findColumnValue(row, ['os', 'operatingsystem']) || '';
   const employeeId = findColumnValue(row, ['employeeid', 'empid', 'empcode', 'employeecode', 'id']) || '';
   const ownership = findColumnValue(row, ['ownership', 'owner', 'vpelrental', 'rentalagreement', 'company', 'organization']) || '';
-  const vendorName = findColumnValue(row, ['vendorname', 'vendor', 'supplier']) || '';
+  // Manager Name. Stored in the vendorName field (the Asset Master "Vendor Name" box became
+  // "Manager Name"), so old "Vendor Name" sheets still land in the same place.
+  // "Reporting To Manager" is NOT matched here - that header already means the user name.
+  const vendorName = findColumnValue(row,
+    ['managername', 'manager', 'reportingmanager', 'vendorname', 'vendor', 'supplier'],
+    ['managername', 'reportingmanager', 'vendorname']) || '';
   const assignedToName = findColumnValue(row, ['username', 'assignedto', 'assignname', 'reportingtomanager', 'employeename', 'empname']) || '';
   const assignedBy = findColumnValue(row, ['assignedby', 'admin', 'givenby']) || '';
   const softwareCategory = findColumnValue(row, ['softwarecategory', 'category', 'softwaretype']) || '';
@@ -188,7 +199,6 @@ function mapRowToAsset(row, sheetDeviceType) {
   }
 
   return {
-    srNo: String(srNo).trim(),
     assetTagNumber: String(assetTagNumber).trim(),
     serialNumber: String(serialNumber).trim() || 'N/A',
     deviceType,
@@ -389,16 +399,14 @@ router.get('/search', async (req, res) => {
         { make: regexOriginal },
         { model: regexOriginal },
         { assignedToName: regexOriginal },
-        { employeeId: regexOriginal }
+        { employeeId: regexOriginal },
+        { vendorName: regexOriginal } // Manager Name
       ]
     };
 
-    const ownership = toStr(req.query.ownership);
-    if (ownership && ownership !== 'All') {
-      searchQuery.ownership = ownership;
-    }
+    Object.assign(searchQuery, ownershipFilter(req.query.ownership));
 
-    const assets = await Asset.find(searchQuery).limit(10).select('assetTagNumber serialNumber deviceType make model status assignedToName employeeId').lean();
+    const assets = await Asset.find(searchQuery).limit(10).select('assetTagNumber serialNumber deviceType make model status assignedToName employeeId vendorName').lean();
 
     res.json(assets);
   } catch (err) {
@@ -412,10 +420,9 @@ router.get('/', async (req, res) => {
     const filters = {};
     const status = toStr(req.query.status);
     const deviceType = toStr(req.query.deviceType);
-    const ownership = toStr(req.query.ownership);
     if (status) filters.status = status;
     if (deviceType) filters.deviceType = deviceType;
-    if (ownership && ownership !== 'All') filters.ownership = ownership;
+    Object.assign(filters, ownershipFilter(req.query.ownership));
 
     const assets = await Asset.find(filters).sort({ createdAt: -1 }).lean();
     res.json(assets);
@@ -427,49 +434,39 @@ router.get('/', async (req, res) => {
 // GET dashboard statistics
 router.get('/dashboard-stats', async (req, res) => {
   try {
-    const baseFilter = {};
-    let validAssetTags = null;
+    const baseFilter = ownershipFilter(req.query.ownership);
 
-    const ownership = toStr(req.query.ownership);
-    if (ownership && ownership !== 'All') {
-      baseFilter.ownership = ownership;
-      validAssetTags = await Asset.distinct('assetTagNumber', { ownership });
-    }
-
-    const [totalAssets, inUse, inStock, underRepair] = await Promise.all([
+    const [totalAssets, inUse, inStock] = await Promise.all([
       Asset.countDocuments(baseFilter),
       Asset.countDocuments({ ...baseFilter, status: 'In Use' }),
-      Asset.countDocuments({ ...baseFilter, status: 'In Stock' }),
-      Asset.countDocuments({ ...baseFilter, status: 'Under Repair' })
+      Asset.countDocuments({ ...baseFilter, status: 'In Stock' })
     ]);
 
-    const recentAllocationsQuery = {};
-    const recentReturnsQuery = {};
-    if (validAssetTags) {
-      recentAllocationsQuery.assetTagNumber = { $in: validAssetTags };
-      recentReturnsQuery.assetTagNumber = { $in: validAssetTags };
-    }
-
-    const [returnedAssets, activeAllocations] = await Promise.all([
-      Return.countDocuments(recentReturnsQuery),
-      Allocation.countDocuments(recentAllocationsQuery)
+    // Counts for the ownership tabs. Always measured across the whole collection
+    // (not the selected scope) and split so that vpel + rental === total.
+    const [ownedTotal, rentalTotal] = await Promise.all([
+      Asset.countDocuments({}),
+      Asset.countDocuments({ ownership: 'Rental' })
     ]);
+    const ownershipCounts = { total: ownedTotal, rental: rentalTotal, vpel: ownedTotal - rentalTotal };
 
-    // Aggregations for charts
-    const [deviceTypeGroups, statusGroups, openAllocations] = await Promise.all([
+    // Aggregations for charts. Every bucket also carries its Rental count, so the dashboard
+    // can show the VPEL + Rental split behind each number. The split uses exactly the same
+    // rule as ownershipFilter() above - anything that is not 'Rental' is VPEL - so legacy
+    // rows ('Owned', 'VIRTUOSO', blank) land in VPEL and vpel + rental always equals count.
+    const rentalSum = { $sum: { $cond: [{ $eq: ['$ownership', 'Rental'] }, 1, 0] } };
+    const [deviceTypeGroups, statusGroups] = await Promise.all([
       // Case- and space-insensitive, so "Laptop", "LAPTOP" and " laptop" count as one type
       Asset.aggregate([
         { $match: baseFilter },
-        { $project: { type: { $trim: { input: { $toString: { $ifNull: ['$deviceType', ''] } } } } } },
-        { $group: { _id: { $toLower: '$type' }, count: { $sum: 1 }, variants: { $addToSet: '$type' } } },
+        { $project: { ownership: 1, type: { $trim: { input: { $toString: { $ifNull: ['$deviceType', ''] } } } } } },
+        { $group: { _id: { $toLower: '$type' }, count: { $sum: 1 }, rental: rentalSum, variants: { $addToSet: '$type' } } },
         { $sort: { count: -1 } }
       ]),
       Asset.aggregate([
         { $match: baseFilter },
-        { $group: { _id: '$status', count: { $sum: 1 } } }
-      ]),
-      // Allocations still out with an employee
-      Allocation.countDocuments({ ...recentAllocationsQuery, status: { $ne: 'Returned' } })
+        { $group: { _id: '$status', count: { $sum: 1 }, rental: rentalSum } }
+      ])
     ]);
 
     // Display name: keep a mixed-case spelling if one exists ("Laptop"), short codes upper-case
@@ -481,33 +478,48 @@ router.get('/dashboard-stats', async (req, res) => {
       if (key.length <= 3) return key.toUpperCase();
       return key.replace(/\b\w/g, (ch) => ch.toUpperCase());
     };
+    const splitOf = (count, rental) => {
+      const safeRental = Math.min(Math.max(Number(rental) || 0, 0), count);
+      return { count, rental: safeRental, vpel: count - safeRental };
+    };
     const assetsByDeviceType = [];
     let unspecifiedCount = 0;
+    let unspecifiedRental = 0;
     deviceTypeGroups.forEach((group) => {
       if (BLANK_TYPES.has(group._id)) {
         unspecifiedCount += group.count;
+        unspecifiedRental += Number(group.rental) || 0;
         return;
       }
       const variants = group.variants.filter(Boolean).sort();
-      assetsByDeviceType.push({ _id: typeLabel(group._id, variants), count: group.count, variants });
+      assetsByDeviceType.push({ _id: typeLabel(group._id, variants), variants, ...splitOf(group.count, group.rental) });
     });
-    if (unspecifiedCount) assetsByDeviceType.push({ _id: 'Unspecified', count: unspecifiedCount, variants: [] });
+    if (unspecifiedCount) assetsByDeviceType.push({ _id: 'Unspecified', variants: [], ...splitOf(unspecifiedCount, unspecifiedRental) });
 
     // Every status from the schema in a fixed order, so bars and colours never shift
-    const statusCounts = new Map(statusGroups.map((group) => [group._id || 'Unspecified', group.count]));
-    const assetsByStatus = Asset.schema.path('status').enumValues.map((status) => ({ _id: status, count: statusCounts.get(status) || 0 }));
-    statusCounts.forEach((count, status) => {
-      if (!assetsByStatus.some((s) => s._id === status)) assetsByStatus.push({ _id: status, count });
+    const statusCounts = new Map(statusGroups.map((group) => [group._id || 'Unspecified', group]));
+    const assetsByStatus = Asset.schema.path('status').enumValues.map((status) => {
+      const group = statusCounts.get(status);
+      return { _id: status, ...splitOf(group ? group.count : 0, group ? group.rental : 0) };
+    });
+    statusCounts.forEach((group, status) => {
+      if (!assetsByStatus.some((s) => s._id === status)) assetsByStatus.push({ _id: status, ...splitOf(group.count, group.rental) });
     });
 
-    const [recentActivities, recentAllocations, recentReturns] = await Promise.all([
-      Asset.find(baseFilter).sort({ updatedAt: -1 }).limit(5).select('assetTagNumber deviceType status updatedAt').lean(),
-      Allocation.find(recentAllocationsQuery).sort({ assignDate: -1 }).limit(5).select('employeeName assetTagNumber assignDate expectedReturnDate issueNotes').lean(),
-      Return.find(recentReturnsQuery).sort({ returnDate: -1 }).limit(5).select('assetTagNumber employeeName deviceCondition returnDate penaltyAmount notes').lean()
-    ]);
+    // Rental counts for the status KPI cards. vpel is always derived as (headline - rental),
+    // so the two halves on a card can never disagree with the number printed above them.
+    const rentalForStatus = (status) => {
+      const group = statusGroups.find((g) => g._id === status);
+      return Math.max(Number(group && group.rental) || 0, 0);
+    };
+    const inUseRental = Math.min(rentalForStatus('In Use'), inUse);
+    const inStockRental = Math.min(rentalForStatus('In Stock'), inStock);
 
-    // Live 6-month trend (current month + 5 before), bucketed by calendar year AND month.
-    // Months are built from day 1, so "31 Aug minus 6 months" can't overflow into the wrong month.
+    const recentActivities = await Asset.find(baseFilter).sort({ updatedAt: -1 }).limit(5)
+      .select('assetTagNumber deviceType status updatedAt').lean();
+
+    // Live 6-month trend of assets added (current month + 5 before), bucketed by calendar
+    // year AND month. Months are built from day 1, so "31 Aug minus 6 months" can't overflow.
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const now = new Date();
     const months = [];
@@ -520,35 +532,20 @@ router.get('/dashboard-stats', async (req, res) => {
     }
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
 
-    const [liveAddedAssets, liveAllocations, liveReturns] = await Promise.all([
-      Asset.find({ ...baseFilter, createdAt: { $gte: sixMonthsAgo } }).select('createdAt').lean(),
-      Allocation.find({ ...recentAllocationsQuery, assignDate: { $gte: sixMonthsAgo } }).select('assignDate').lean(),
-      Return.find({ ...recentReturnsQuery, returnDate: { $gte: sixMonthsAgo } }).select('returnDate').lean()
-    ]);
+    const liveAddedAssets = await Asset.find({ ...baseFilter, createdAt: { $gte: sixMonthsAgo } }).select('createdAt').lean();
 
-    const bucketByMonth = (docs, dateField) => {
-      const counts = months.map(() => 0);
-      docs.forEach((doc) => {
-        if (!doc[dateField]) return;
-        const date = new Date(doc[dateField]);
-        const index = months.findIndex((m) => m.key === `${date.getFullYear()}-${date.getMonth()}`);
-        if (index !== -1) counts[index]++; // future-dated records fall outside the window
-      });
-      return counts;
-    };
-    const sumOf = (values) => values.reduce((total, v) => total + v, 0);
-
-    const addedCounts = bucketByMonth(liveAddedAssets, 'createdAt');
-    const allocatedCounts = bucketByMonth(liveAllocations, 'assignDate');
-    const returnedCounts = bucketByMonth(liveReturns, 'returnDate');
+    const addedCounts = months.map(() => 0);
+    liveAddedAssets.forEach((doc) => {
+      if (!doc.createdAt) return;
+      const date = new Date(doc.createdAt);
+      const index = months.findIndex((m) => m.key === `${date.getFullYear()}-${date.getMonth()}`);
+      if (index !== -1) addedCounts[index]++; // future-dated records fall outside the window
+    });
 
     const trendData = {
       labels: months.map((m) => m.label),
       added: addedCounts,
-      allocated: allocatedCounts,
-      returned: returnedCounts,
-      net: allocatedCounts.map((v, i) => v - returnedCounts[i]),
-      totals: { added: sumOf(addedCounts), allocated: sumOf(allocatedCounts), returned: sumOf(returnedCounts) }
+      totals: { added: addedCounts.reduce((total, v) => total + v, 0) }
     };
 
     res.json({
@@ -556,19 +553,18 @@ router.get('/dashboard-stats', async (req, res) => {
         totalAssets,
         inUse,
         inStock,
-        underRepair,
-        returnedAssets,
-        activeAllocations,
-        openAllocations
+        inUseRental,
+        inUseVpel: inUse - inUseRental,
+        inStockRental,
+        inStockVpel: inStock - inStockRental
       },
+      ownershipCounts,
       charts: {
         assetsByDeviceType,
         assetsByStatus,
         trendData
       },
       recentActivities,
-      recentAllocations,
-      recentReturns,
       generatedAt: new Date()
     });
   } catch (err) {

@@ -85,13 +85,15 @@
     --status-orange-bg: rgba(217, 119, 6, 0.10);
 }
 
-/* Fixed desktop scale (section 11) */
+/* Fixed desktop scale (section 11).
+   Raised from 0.8 / 0.9 so the whole site reads larger: text, icons and spacing
+   all grow together, so the design keeps its proportions. */
 @media (min-width: 981px) {
-    :root { --app-zoom: 0.8; }
+    :root { --app-zoom: 0.9; }
 }
 
 @media (min-width: 1800px) {
-    :root { --app-zoom: 0.9; }
+    :root { --app-zoom: 1; }
 }
 
 /* ── Reset / base ── */
@@ -1108,6 +1110,26 @@ a {
     background: #fff;
     color: var(--brand);
     box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+/* Live asset count inside each ownership tab: All = VPEL + Rental */
+.switcher-count {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, .07);
+    font-size: .62rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    color: inherit;
+    opacity: .85;
+}
+
+.switcher-btn.active .switcher-count {
+    background: rgba(79, 70, 229, .12);
+    opacity: 1;
 }
 
 .sidebar-nav {

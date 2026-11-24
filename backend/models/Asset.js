@@ -1,7 +1,6 @@
 const mongoose = require('mongoose');
 
 const AssetSchema = new mongoose.Schema({
-    srNo: { type: String },
     assetTagNumber: { type: String, required: true, unique: true },
     serialNumber: { type: String },
     deviceType: { type: String }, // Laptop, Desktop, Server, Monitor, etc.
@@ -14,8 +13,10 @@ const AssetSchema = new mongoose.Schema({
     storage: { type: String },
     os: { type: String },
     macAddress: { type: String },
-    ownership: { type: String, enum: ['Owned', 'Rental', 'VPEL', 'VIRTUOSO'], default: 'VIRTUOSO' },
-    vendorName: { type: String },
+    // Only two buckets, so VPEL + Rental always adds up to the total asset count.
+    // Legacy rows ('Owned', 'VIRTUOSO', blank) are read as VPEL by ownershipFilter() in routes/assets.js.
+    ownership: { type: String, enum: ['VPEL', 'Rental'], default: 'VPEL' },
+    vendorName: { type: String }, // Shown everywhere as "Manager Name" (was Vendor Name)
     purchaseDate: { type: Date },
     warrantyEndDate: { type: Date },
     status: { 

@@ -17,11 +17,16 @@
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- jsPDF -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Drop-in SheetJS fork that also writes cell styles, so exports keep their larger font.
+         Loaded second on purpose: if this one is blocked the plain build above stays in place
+         and exports still work, just at Excel's default text size. -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=29">
-    <link rel="stylesheet" href="components.css?v=24">
+    <link rel="stylesheet" href="styles.css?v=31">
+    <link rel="stylesheet" href="components.css?v=26">
 </head>
 
 <body class="app-body">
@@ -41,9 +46,14 @@
             <!-- Slideshow: --img is the banner, --fy the focal row kept in the strip -->
             <div class="hdr-slideshow" aria-hidden="true">
                 <div class="hdr-slides">
-                    <div class="hdr-slide" style="--img:url(img/banner0.jpg); --fy:40%"></div>
-                    <div class="hdr-slide" style="--img:url(img/banner1.jpg); --fy:22%"></div>
-                    <div class="hdr-slide" style="--img:url(img/banner2.jpg); --fy:39%"></div>
+                    <!-- Pune IT park at dusk: roofline, sunset sky and crane -->
+                    <div class="hdr-slide" style="--img:url('img/Best-IT-Park-Pune.jpg'); --fy:36%"></div>
+                    <!-- AP4 Tech Park lit sign at dusk (banner cut made from img/images.jpg) -->
+                    <div class="hdr-slide" style="--img:url('img/AP4-Tech-Park-banner.jpg'); --fy:50%"></div>
+                    <!-- Tech park entrance: the "TECH PARK" nameplate and greenery -->
+                    <div class="hdr-slide" style="--img:url('img/Slider-2.jpg'); --fy:88%"></div>
+                    <!-- Tech park by day: blue sky, clouds and the full building line -->
+                    <div class="hdr-slide" style="--img:url('img/Best-Tech-Park-Pune.jpg'); --fy:33%"></div>
                 </div>
                 <div class="hdr-dots"></div>
             </div>
@@ -100,9 +110,12 @@
                 </div>
 
                 <div class="company-switcher" role="group" aria-label="Ownership scope">
-                    <button class="switcher-btn active" onclick="setGlobalOwnership('All', this)">All</button>
-                    <button class="switcher-btn" onclick="setGlobalOwnership('VIRTUOSO', this)">Virtuoso</button>
-                    <button class="switcher-btn" onclick="setGlobalOwnership('Rental', this)">Rental</button>
+                    <button class="switcher-btn active" onclick="setGlobalOwnership('All', this)">All <span
+                            class="switcher-count" id="own-count-all">--</span></button>
+                    <button class="switcher-btn" onclick="setGlobalOwnership('VPEL', this)">VPEL <span
+                            class="switcher-count" id="own-count-vpel">--</span></button>
+                    <button class="switcher-btn" onclick="setGlobalOwnership('Rental', this)">Rental <span
+                            class="switcher-count" id="own-count-rental">--</span></button>
                 </div>
 
                 <nav class="sidebar-nav">
@@ -118,10 +131,6 @@
                         <ul class="nav-links">
                             <li><a href="#assets"><i class="fa-solid fa-laptop"></i><span class="nav-label">Asset
                                         Master</span></a></li>
-                            <li><a href="#allocations"><i class="fa-solid fa-users"></i><span
-                                        class="nav-label">Allocations</span></a></li>
-                            <li><a href="#returns"><i class="fa-solid fa-rotate-left"></i><span
-                                        class="nav-label">Returns</span></a></li>
                         </ul>
                     </div>
                     <div class="nav-group">
@@ -180,11 +189,12 @@
 
                             <!-- KPI Cards -->
                             <div class="kpi-grid">
-                                <div class="kpi-card" role="button" tabindex="0" onclick="openKpiModal('Total')">
+                                <div class="kpi-card" id="kpi-total-card" role="button" tabindex="0" onclick="openKpiModal('Total')">
                                     <div class="kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
                                     <div class="kpi-info">
                                         <p class="kpi-label">Total IT Assets</p>
                                         <h3 class="kpi-value" id="kpi-total">--</h3>
+                                        <p class="kpi-sub" id="kpi-total-sub" title="Every asset in the register for the selected ownership tab">—</p>
                                     </div>
                                     <i class="kpi-art fa-solid fa-boxes-stacked" aria-hidden="true"></i>
                                 </div>
@@ -194,6 +204,7 @@
                                     <div class="kpi-info">
                                         <p class="kpi-label">Assets In Use</p>
                                         <h3 class="kpi-value" id="kpi-in-use">--</h3>
+                                        <p class="kpi-sub" id="kpi-in-use-sub" title="Assets whose status is "In Use" — handed to an employee">—</p>
                                     </div>
                                     <i class="kpi-art fa-solid fa-user-check" aria-hidden="true"></i>
                                 </div>
@@ -203,17 +214,9 @@
                                     <div class="kpi-info">
                                         <p class="kpi-label">Assets In Stock</p>
                                         <h3 class="kpi-value" id="kpi-in-stock">--</h3>
+                                        <p class="kpi-sub" id="kpi-in-stock-sub" title="Assets whose status is "In Stock" — spare, not assigned">—</p>
                                     </div>
                                     <i class="kpi-art fa-solid fa-box-open" aria-hidden="true"></i>
-                                </div>
-                                <div class="kpi-card tone-purple" role="button" tabindex="0"
-                                    onclick="openKpiModal('Repair')">
-                                    <div class="kpi-icon"><i class="fa-solid fa-wrench"></i></div>
-                                    <div class="kpi-info">
-                                        <p class="kpi-label">Under Repair</p>
-                                        <h3 class="kpi-value" id="kpi-repair">--</h3>
-                                    </div>
-                                    <i class="kpi-art fa-solid fa-wrench" aria-hidden="true"></i>
                                 </div>
                                 <div class="kpi-card tone-teal" role="button" tabindex="0"
                                     onclick="openKpiModal('Software')">
@@ -221,6 +224,7 @@
                                     <div class="kpi-info">
                                         <p class="kpi-label">Software Licenses</p>
                                         <h3 class="kpi-value" id="kpi-software">--</h3>
+                                        <p class="kpi-sub" id="kpi-software-sub" title="Assets whose device type is "Software"">—</p>
                                     </div>
                                     <i class="kpi-art fa-brands fa-windows" aria-hidden="true"></i>
                                 </div>
@@ -229,44 +233,19 @@
                                     <div class="kpi-info">
                                         <p class="kpi-label">Total Monitors</p>
                                         <h3 class="kpi-value" id="kpi-monitors">--</h3>
+                                        <p class="kpi-sub" id="kpi-monitors-sub" title="Assets whose device type is "Monitor"">—</p>
                                     </div>
                                     <i class="kpi-art fa-solid fa-display" aria-hidden="true"></i>
                                 </div>
-                                <div class="kpi-card tone-amber" role="button" tabindex="0"
-                                    onclick="openKpiModal('Returns')">
-                                    <div class="kpi-icon"><i class="fa-solid fa-rotate-left"></i></div>
-                                    <div class="kpi-info">
-                                        <p class="kpi-label">Total Returns</p>
-                                        <h3 class="kpi-value" id="kpi-returns">--</h3>
-                                    </div>
-                                    <i class="kpi-art fa-solid fa-rotate-left" aria-hidden="true"></i>
-                                </div>
-                                <div class="kpi-card tone-green" role="button" tabindex="0"
-                                    onclick="openKpiModal('Allocations')">
-                                    <div class="kpi-icon"><i class="fa-solid fa-user-check"></i></div>
-                                    <div class="kpi-info">
-                                        <p class="kpi-label">Total Allocations</p>
-                                        <h3 class="kpi-value" id="kpi-allocations">--</h3>
-                                    </div>
-                                    <i class="kpi-art fa-solid fa-people-arrows" aria-hidden="true"></i>
-                                </div>
                                 <div class="kpi-card tone-purple" role="button" tabindex="0"
-                                    onclick="openKpiModal('Mouse')">
-                                    <div class="kpi-icon"><i class="fa-solid fa-computer-mouse"></i></div>
+                                    onclick="openKpiModal('Printers')">
+                                    <div class="kpi-icon"><i class="fa-solid fa-print"></i></div>
                                     <div class="kpi-info">
-                                        <p class="kpi-label">Total Mouse</p>
-                                        <h3 class="kpi-value" id="kpi-mouse">--</h3>
+                                        <p class="kpi-label">Total Printers</p>
+                                        <h3 class="kpi-value" id="kpi-printers">--</h3>
+                                        <p class="kpi-sub" id="kpi-printers-sub" title="Assets whose device type is "Printer"">—</p>
                                     </div>
-                                    <i class="kpi-art fa-solid fa-computer-mouse" aria-hidden="true"></i>
-                                </div>
-                                <div class="kpi-card tone-teal" role="button" tabindex="0"
-                                    onclick="openKpiModal('Keyboard')">
-                                    <div class="kpi-icon"><i class="fa-solid fa-keyboard"></i></div>
-                                    <div class="kpi-info">
-                                        <p class="kpi-label">Total Keyboards</p>
-                                        <h3 class="kpi-value" id="kpi-keyboard">--</h3>
-                                    </div>
-                                    <i class="kpi-art fa-solid fa-keyboard" aria-hidden="true"></i>
+                                    <i class="kpi-art fa-solid fa-print" aria-hidden="true"></i>
                                 </div>
                             </div>
 
@@ -331,20 +310,6 @@
                                             <ul class="gauge-legend" id="utilization-legend"></ul>
                                         </div>
                                     </div>
-                                    <div class="card-panel chart-card">
-                                        <div class="card-panel-header">
-                                            <h3><i class="fa-solid fa-arrow-right-arrow-left"></i> Allocation Flow</h3>
-                                            <span class="chart-meta" id="flow-meta">—</span>
-                                        </div>
-                                        <div class="card-panel-body">
-                                            <div class="chart-container short">
-                                                <canvas id="flowChart"></canvas>
-                                                <div class="chart-empty" id="flow-empty" hidden><i
-                                                        class="fa-solid fa-inbox"></i> No allocations or returns in
-                                                    the last 6 months</div>
-                                            </div>
-                                        </div>
-                                    </div>
                                 </div>
                             </div>
 
@@ -392,10 +357,6 @@
                                             <h3><i class="fa-solid fa-circle-info"></i> Basic Information</h3>
                                             <div class="form-grid">
                                                 <div class="form-group">
-                                                    <label>SR No *</label>
-                                                    <input type="text" id="srNo" required placeholder="SR-001">
-                                                </div>
-                                                <div class="form-group">
                                                     <label>Asset Tag Number *</label>
                                                     <input type="text" id="assetTagNumber" required
                                                         placeholder="TAG-101">
@@ -412,8 +373,6 @@
                                                         <option value="Server">Server</option>
                                                         <option value="Printer">Printer</option>
                                                         <option value="Monitor">Monitor</option>
-                                                        <option value="Keyboard">Keyboard</option>
-                                                        <option value="Mouse">Mouse</option>
                                                         <option value="Software">Software</option>
                                                     </select>
                                                 </div>
@@ -524,12 +483,12 @@
                                                 <div class="form-group">
                                                     <label>Ownership</label>
                                                     <select id="ownership">
+                                                        <option value="VPEL">VPEL</option>
                                                         <option value="Rental">Rental</option>
-                                                        <option value="VIRTUOSO">VIRTUOSO</option>
                                                     </select>
                                                 </div>
-                                                <div class="form-group"><label>Vendor Name</label><input type="text"
-                                                        id="vendorName" placeholder="Vendor Co. Ltd."></div>
+                                                <div class="form-group"><label>Manager Name</label><input type="text"
+                                                        id="vendorName" placeholder="Reporting Manager (e.g. Rajesh Patil)"></div>
                                                 <div class="form-group"><label>Purchase Date</label><input type="date"
                                                         id="purchaseDate"></div>
                                                 <div class="form-group">
@@ -537,7 +496,7 @@
                                                     <input type="date" id="warrantyEndDate">
                                                 </div>
                                                 <div class="form-group">
-                                                    <label>Assign NAME</label>
+                                                    <label>Employee Name</label>
                                                     <input type="text" id="assignedToName"
                                                         placeholder="Employee Name (e.g. Shivani)">
                                                 </div>
@@ -571,191 +530,6 @@
                                                     class="fa-solid fa-floppy-disk"></i> Save Asset</button>
                                         </div>
                                     </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ====== ALLOCATIONS VIEW ====== -->
-                    <div id="view-allocations" class="page-view" style="display:none;">
-                        <div class="dashboard">
-                            <div class="dashboard-header">
-                                <h1><i class="fa-solid fa-users"></i> Employee Asset Allocation</h1>
-                            </div>
-
-                            <div class="card-panel narrow">
-                                <div class="card-panel-header">
-                                    <h3><i class="fa-solid fa-user-plus"></i> Assign Asset to Employee</h3>
-                                </div>
-                                <div class="card-panel-body">
-                                    <form id="allocation-form">
-                                        <div class="form-grid">
-                                            <div class="form-group">
-                                                <label>Search Employee *</label>
-                                                <input type="text" id="alloc-employee" placeholder="Enter Name or ID..."
-                                                    class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Search Asset *</label>
-                                                <input type="text" id="alloc-asset" placeholder="Enter Asset Tag..."
-                                                    class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Assign Date *</label>
-                                                <input type="date" id="alloc-date" class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Expected Return Date (Optional)</label>
-                                                <input type="date" id="alloc-return-date" class="form-control">
-                                            </div>
-                                        </div>
-
-                                        <div class="form-group stacked">
-                                            <label>Issue Notes</label>
-                                            <textarea id="alloc-notes" class="form-control" rows="4"
-                                                placeholder="Any specific notes or accessories provided..."></textarea>
-                                        </div>
-
-                                        <div class="form-group stacked">
-                                            <label class="check-row">
-                                                <input type="checkbox" id="alloc-signature">
-                                                Send Digital Signature Request to Employee
-                                            </label>
-                                        </div>
-
-                                        <div class="btn-group">
-                                            <button type="button" class="secondary-btn"><i class="fa-solid fa-xmark"></i>
-                                                Cancel</button>
-                                            <button type="submit" class="primary-btn"><i class="fa-solid fa-check"></i>
-                                                Assign Asset</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-
-                            <!-- All Allocations Table -->
-                            <div class="card-panel narrow">
-                                <div class="card-panel-header table-header">
-                                    <h3><i class="fa-solid fa-list"></i> Allocation History</h3>
-                                </div>
-                                <div class="card-panel-body flush">
-                                    <div class="table-responsive">
-                                        <table class="data-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Employee</th>
-                                                    <th>Asset Tag</th>
-                                                    <th>Assign Date</th>
-                                                    <th>Notes</th>
-                                                    <th>Status</th>
-                                                    <th style="text-align: center;">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody id="all-allocations-body">
-                                                <tr>
-                                                    <td colspan="5" class="text-center">Loading allocations...</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ====== RETURNS VIEW ====== -->
-                    <div id="view-returns" class="page-view" style="display:none;">
-                        <div class="dashboard">
-                            <div class="dashboard-header">
-                                <h1><i class="fa-solid fa-rotate-left"></i> Asset Return Module</h1>
-                            </div>
-
-                            <div class="card-panel narrow">
-                                <div class="card-panel-header">
-                                    <h3><i class="fa-solid fa-box-open"></i> Process Asset Return</h3>
-                                </div>
-                                <div class="card-panel-body">
-                                    <form id="return-form">
-                                        <div class="form-grid">
-                                            <div class="form-group">
-                                                <label>Search Asset (Tag/Serial) *</label>
-                                                <input type="text" id="ret-asset" placeholder="Enter Asset Tag..."
-                                                    class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Returned By (Employee) *</label>
-                                                <input type="text" id="ret-employee" placeholder="Enter Name or ID..."
-                                                    class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Return Date *</label>
-                                                <input type="date" id="ret-date" class="form-control" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Device Condition</label>
-                                                <select id="ret-condition" class="form-control">
-                                                    <option value="Good">Good / Working</option>
-                                                    <option value="Damaged">Damaged</option>
-                                                    <option value="Poor">Needs Repair</option>
-                                                    <option value="Scrap">Scrap</option>
-                                                </select>
-                                            </div>
-                                            <div class="form-group">
-                                                <label>Penalty Amount ($) (If applicable)</label>
-                                                <input type="number" id="ret-penalty" placeholder="0.00"
-                                                    class="form-control">
-                                            </div>
-                                        </div>
-
-                                        <div class="form-group stacked">
-                                            <label>Damage Details / Remarks</label>
-                                            <textarea id="ret-notes" class="form-control" rows="3"
-                                                placeholder="Describe any damage, missing accessories, etc."></textarea>
-                                        </div>
-
-                                        <div class="form-group stacked">
-                                            <label class="check-row" title="Needs Repair / Damaged go Under Repair and Scrap goes Scrapped either way">
-                                                <input type="checkbox" id="ret-auto-restock" checked>
-                                                Auto-change status to "In Stock" (otherwise it stays "Returned")
-                                            </label>
-                                        </div>
-
-                                        <div class="btn-group">
-                                            <button type="reset" class="secondary-btn"><i class="fa-solid fa-xmark"></i>
-                                                Cancel</button>
-                                            <button type="submit" class="primary-btn"><i
-                                                    class="fa-solid fa-rotate-left"></i> Process Return</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-
-                            <!-- All Returns Table -->
-                            <div class="card-panel narrow">
-                                <div class="card-panel-header table-header">
-                                    <h3><i class="fa-solid fa-list"></i> Return History</h3>
-                                </div>
-                                <div class="card-panel-body flush">
-                                    <div class="table-responsive">
-                                        <table class="data-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Asset Tag</th>
-                                                    <th>Returned By</th>
-                                                    <th>Date</th>
-                                                    <th>Condition</th>
-                                                    <th>Penalty</th>
-                                                    <th>Notes</th>
-                                                    <th style="text-align: center;">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody id="all-returns-body">
-                                                <tr>
-                                                    <td colspan="6" class="text-center">Loading returns...</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -865,8 +639,8 @@
                                             onclick="document.getElementById('import-file-input').click()">
                                             <i class="fa-solid fa-file-import"></i> Import Excel
                                         </button>
-                                        <button class="primary-btn" onclick="openExportModal()">
-                                            <i class="fa-solid fa-file-csv"></i> Export CSV
+                                        <button class="primary-btn" onclick="exportReportsToExcel()">
+                                            <i class="fa-solid fa-file-excel"></i> Export Excel
                                         </button>
                                         <button class="secondary-btn" onclick="exportReportsToPDF()">
                                             <i class="fa-solid fa-file-pdf" style="color: var(--red);"></i> Export PDF
@@ -936,7 +710,6 @@
                                         <table class="data-table" id="reports-table">
                                             <thead>
                                                 <tr>
-                                                    <th>SR No</th>
                                                     <th>Asset Tag</th>
                                                     <th>Serial/Key</th>
                                                     <th>Device Type</th>
@@ -946,14 +719,15 @@
                                                     <th>Valid Date</th>
                                                     <th>Remark</th>
                                                     <th>Status</th>
-                                                    <th>Assign NAME</th>
+                                                    <th>Employee Name</th>
                                                     <th>Employee ID</th>
+                                                    <th>Manager Name</th>
                                                     <th>Actions</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="reports-table-body">
                                                 <tr>
-                                                    <td colspan="9" class="text-center">
+                                                    <td colspan="13" class="text-center">
                                                         <i class="fa-solid fa-spinner fa-spin"
                                                             style="color:var(--brand);"></i>
                                                         <p style="margin-top:8px; color:var(--ink-soft);">Loading
@@ -1054,103 +828,6 @@
         </div>
     </div>
 
-    <!-- Edit Allocation Modal -->
-    <div id="editAllocationModal" class="modal aurora-modal">
-        <div class="modal-content size-lg">
-            <div class="modal-header">
-                <h2><i class="fa-solid fa-pen"></i> Edit Allocation</h2>
-                <span class="close" onclick="closeEditModal('editAllocationModal')">&times;</span>
-            </div>
-            <form id="edit-allocation-form">
-                <div class="modal-body">
-                    <input type="hidden" id="edit-alloc-id">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label>Employee Name *</label>
-                            <input type="text" id="edit-alloc-employee" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Asset Tag *</label>
-                            <input type="text" id="edit-alloc-asset" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Assign Date</label>
-                            <input type="date" id="edit-alloc-date" class="form-control">
-                        </div>
-                        <div class="form-group">
-                            <label>Expected Return Date</label>
-                            <input type="date" id="edit-alloc-return-date" class="form-control">
-                        </div>
-                    </div>
-                    <div class="form-group stacked">
-                        <label>Issue Notes</label>
-                        <textarea id="edit-alloc-notes" class="form-control" rows="3"></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="secondary-btn" onclick="closeEditModal('editAllocationModal')"><i
-                            class="fa-solid fa-xmark"></i> Cancel</button>
-                    <button type="submit" class="primary-btn"><i class="fa-solid fa-check"></i> Save Changes</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Edit Return Modal -->
-    <div id="editReturnModal" class="modal aurora-modal">
-        <div class="modal-content size-lg">
-            <div class="modal-header">
-                <h2><i class="fa-solid fa-rotate-left"></i> Edit Return</h2>
-                <span class="close" onclick="closeEditModal('editReturnModal')">&times;</span>
-            </div>
-            <form id="edit-return-form">
-                <div class="modal-body">
-                    <input type="hidden" id="edit-ret-id">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label>Asset Tag *</label>
-                            <input type="text" id="edit-ret-asset" class="form-control" required readonly
-                                title="To change the asset, delete this return and process a new one">
-
-                        </div>
-                        <div class="form-group">
-                            <label>Returned By *</label>
-                            <input type="text" id="edit-ret-employee" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Return Date</label>
-                            <input type="date" id="edit-ret-date" class="form-control">
-                        </div>
-                        <div class="form-group">
-                            <label>Condition</label>
-                            <select id="edit-ret-condition" class="form-control">
-                                <option value="Excellent">Excellent</option>
-                                <option value="Good">Good / Working</option>
-                                <option value="Fair">Fair</option>
-                                <option value="Poor">Needs Repair</option>
-                                <option value="Damaged">Damaged</option>
-                                <option value="Scrap">Scrap</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label>Penalty Amount ($)</label>
-                            <input type="number" id="edit-ret-penalty" class="form-control">
-                        </div>
-                    </div>
-                    <div class="form-group stacked">
-                        <label>Notes</label>
-                        <textarea id="edit-ret-notes" class="form-control" rows="3"></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="secondary-btn" onclick="closeEditModal('editReturnModal')"><i
-                            class="fa-solid fa-xmark"></i> Cancel</button>
-                    <button type="submit" class="primary-btn"><i class="fa-solid fa-check"></i> Save Changes</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- Profile Modal -->
     <div id="profile-modal" class="modal">
         <div class="modal-content size-md">
@@ -1193,7 +870,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=16"></script>
+    <script src="main.js?v=26"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">
@@ -1247,7 +924,7 @@
                     <button onclick="clearKpiFilters()" class="secondary-btn btn-sm"><i
                             class="fa-solid fa-rotate-left"></i> Reset</button>
                     <button onclick="exportKpiData()" class="primary-btn btn-sm btn-success"><i
-                            class="fa-solid fa-file-export"></i> Export</button>
+                            class="fa-solid fa-file-excel"></i> Export Excel</button>
                 </div>
             </div>
 
@@ -1256,7 +933,6 @@
                     <table class="data-table">
                         <thead id="kpi-modal-thead">
                             <tr>
-                                <th>SR No</th>
                                 <th>Asset Tag</th>
                                 <th>Serial/Key</th>
                                 <th>Device Type</th>
@@ -1266,7 +942,7 @@
                                 <th>Valid Date</th>
                                 <th>Remark</th>
                                 <th>Status</th>
-                                <th>Assign NAME</th>
+                                <th>Employee Name</th>
                                 <th>Employee ID</th>
                                 <th style="text-align: center;">Actions</th>
                             </tr>
@@ -1291,34 +967,51 @@
             <form id="edit-asset-form" onsubmit="submitEditForm(event)">
                 <div class="modal-body">
                     <input type="hidden" id="edit-asset-id">
+                    <!-- Same fields, same order as the Excel report / import template -->
                     <div class="form-grid two-col">
                         <div class="form-group">
-                            <label>Asset Tag Number *</label>
+                            <label>Asset Tag *</label>
                             <input type="text" id="edit-assetTagNumber" required>
                         </div>
                         <div class="form-group">
-                            <label>Serial Number</label>
+                            <label>Serial/Key</label>
                             <input type="text" id="edit-serialNumber">
                         </div>
                         <div class="form-group">
+                            <label>Device Type *</label>
+                            <input type="text" id="edit-deviceType" list="edit-deviceType-list" required
+                                placeholder="Pick or type (e.g. Laptop)" autocomplete="off">
+                            <datalist id="edit-deviceType-list">
+                                <option value="Laptop"></option>
+                                <option value="Desktop"></option>
+                                <option value="Monitor"></option>
+                                <option value="Server"></option>
+                                <option value="Printer"></option>
+                                <option value="Keyboard"></option>
+                                <option value="Mouse"></option>
+                                <option value="Networking Device"></option>
+                                <option value="Software"></option>
+                            </datalist>
+                        </div>
+                        <div class="form-group">
                             <label>Make & Model</label>
-                            <input type="text" id="edit-make">
+                            <input type="text" id="edit-make" placeholder="e.g. Dell Latitude 5420">
                         </div>
                         <div class="form-group" style="display: none;">
                             <label>Model</label>
                             <input type="text" id="edit-model">
                         </div>
                         <div class="form-group">
-                            <label>Assign NAME</label>
-                            <input type="text" id="edit-assignedToName" placeholder="Employee Name">
+                            <label>Assign Date</label>
+                            <input type="date" id="edit-purchaseDate">
                         </div>
                         <div class="form-group">
-                            <label>Employee ID</label>
-                            <input type="text" id="edit-employeeId" placeholder="Emp ID">
+                            <label>Valid Date</label>
+                            <input type="date" id="edit-warrantyEndDate">
                         </div>
-                        <div class="form-group" style="display: none;">
-                            <label>Assigned By</label>
-                            <input type="text" id="edit-assignedBy" placeholder="Admin Name">
+                        <div class="form-group">
+                            <label>Remark</label>
+                            <input type="text" id="edit-remark" placeholder="Any note about the asset">
                         </div>
                         <div class="form-group">
                             <label>Status *</label>
@@ -1326,15 +1019,34 @@
                                 <option value="In Stock">In Stock</option>
                                 <option value="In Use">In Use</option>
                                 <option value="Under Repair">Under Repair</option>
-                                <option value="Returned">Returned</option>
                                 <option value="Damaged">Damaged</option>
                                 <option value="Lost">Lost</option>
+                                <option value="Returned">Returned</option>
                                 <option value="Scrapped">Scrapped</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Warranty End Date</label>
-                            <input type="date" id="edit-warrantyEndDate">
+                            <label>Employee Name</label>
+                            <input type="text" id="edit-assignedToName" placeholder="Employee Name">
+                        </div>
+                        <div class="form-group">
+                            <label>Employee ID</label>
+                            <input type="text" id="edit-employeeId" placeholder="Emp ID">
+                        </div>
+                        <div class="form-group">
+                            <label>Manager Name</label>
+                            <input type="text" id="edit-vendorName" placeholder="Reporting Manager">
+                        </div>
+                        <div class="form-group">
+                            <label>Ownership *</label>
+                            <select id="edit-ownership" required>
+                                <option value="VPEL">VPEL</option>
+                                <option value="Rental">Rental</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="display: none;">
+                            <label>Assigned By</label>
+                            <input type="text" id="edit-assignedBy" placeholder="Admin Name">
                         </div>
                     </div>
                 </div>
@@ -1366,10 +1078,6 @@
                         Asset</label>
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="delete_asset">
                         Delete Asset</label>
-                    <label class="check-row"><input type="checkbox" class="perm-checkbox" value="allocations.html">
-                        Allocations</label>
-                    <label class="check-row"><input type="checkbox" class="perm-checkbox" value="returns.html">
-                        Returns</label>
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="warranty.html">
                         Warranty Mgmt</label>
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="reports.html">
@@ -1390,53 +1098,6 @@
                 <button type="button" class="secondary-btn" onclick="cancelRoleEdit()">Cancel</button>
                 <button type="button" class="primary-btn" id="save-role-perms-btn" onclick="saveRolePermissions()"><i
                         class="fa-solid fa-save"></i> Save Permissions</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Export Modal -->
-    <div id="export-modal" class="modal">
-        <div class="modal-content size-sm">
-            <div class="modal-header">
-                <h2><i class="fa-solid fa-file-export"></i> Export Data</h2>
-                <span class="close" onclick="closeExportModal()">&times;</span>
-            </div>
-
-            <div class="modal-body">
-                <p class="panel-desc">Select the dataset you would like to
-                    download as a CSV file. Files will automatically download to your computer.</p>
-
-                <div class="export-list">
-                    <div class="export-card">
-                        <h4><i class="fa-solid fa-boxes-stacked" style="color: var(--brand);"></i>
-                            Master Asset Database (.csv)</h4>
-                        <p>Downloads a
-                            complete spreadsheet containing all registered IT assets, including their serial numbers,
-                            models, device types, and current real-time status.</p>
-                        <button class="primary-btn btn-sm" onclick="exportData('assets')"><i
-                                class="fa-solid fa-download"></i> Download File</button>
-                    </div>
-
-                    <div class="export-card">
-                        <h4><i class="fa-solid fa-users" style="color: var(--green);"></i>
-                            Employee Allocations History (.csv)</h4>
-                        <p>Downloads a
-                            detailed log showing which employee is assigned to which device, including the assignment
-                            dates, departments, and allocation status.</p>
-                        <button class="secondary-btn btn-sm tone-green" onclick="exportData('allocations')"><i
-                                class="fa-solid fa-download"></i> Download File</button>
-                    </div>
-
-                    <div class="export-card">
-                        <h4><i class="fa-solid fa-rotate-left" style="color: var(--amber);"></i>
-                            Returns & Repairs Ledger (.csv)</h4>
-                        <p>Downloads the
-                            complete history of all returned devices, including damage reports, missing accessories, and
-                            under-repair status updates.</p>
-                        <button class="secondary-btn btn-sm tone-amber" onclick="exportData('returns')"><i
-                                class="fa-solid fa-download"></i> Download File</button>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
