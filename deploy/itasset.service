@@ -1,0 +1,30 @@
+[Unit]
+Description=VPEL IT Asset Manager (Node/Express)
+Documentation=https://github.com/itdeskvirtuoso/itasset
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=itasset
+Group=itasset
+WorkingDirectory=/opt/itasset/backend
+Environment=NODE_ENV=production
+Environment=PORT=5000
+Environment=TZ=Asia/Kolkata
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itasset
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/itasset/backend/uploads
+
+[Install]
+WantedBy=multi-user.target

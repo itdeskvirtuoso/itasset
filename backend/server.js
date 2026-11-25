@@ -149,43 +149,49 @@ app.get('*', (req, res) => {
 });
 
 // Start Server
-if (process.env.NODE_ENV !== 'production') {
+// On Vercel the platform imports this module and handles listening itself.
+// Everywhere else - local development AND the self-hosted Ubuntu server - this
+// process must bind the port, so NODE_ENV=production must not disable it.
+if (!process.env.VERCEL) {
   const server = app.listen(PORT, () => {
-    console.log(`🚀 Server running on http://localhost:${PORT}`);
+    console.log(`\u{1F680} Server running on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
   });
 
   server.on('error', (err) => {
-    if (err.code === 'EADDRINUSE') {
-      console.log(`⚠️  Port ${PORT} is in use. Killing the old process...`);
-      const { execSync } = require('child_process');
-      try {
-        // Find and kill the process occupying the port (Windows)
-        const result = execSync(`netstat -ano | findstr ":${PORT}" | findstr "LISTENING"`, { encoding: 'utf8' });
-        const lines = result.trim().split('\n');
-        const pids = new Set();
-        for (const line of lines) {
-          const parts = line.trim().split(/\s+/);
-          const pid = parts[parts.length - 1];
-          if (pid && pid !== String(process.pid)) pids.add(pid);
-        }
-        for (const pid of pids) {
-          try {
-            execSync(`taskkill /PID ${pid} /F`, { encoding: 'utf8' });
-            console.log(`   ✅ Killed old process (PID ${pid})`);
-          } catch (e) { /* already dead */ }
-        }
-        // Wait a moment then retry
-        setTimeout(() => {
-          app.listen(PORT, () => {
-            console.log(`🚀 Server running on http://localhost:${PORT}`);
-          });
-        }, 1000);
-      } catch (e) {
-        console.error(`❌ Could not free port ${PORT}. Please run: taskkill /IM node.exe /F`);
-        process.exit(1);
+    if (err.code !== 'EADDRINUSE') throw err;
+
+    if (process.platform !== 'win32') {
+      console.error(`\u274C Port ${PORT} is already in use. Check with: sudo ss -ltnp | grep ${PORT}`);
+      process.exit(1);
+    }
+
+    console.log(`\u26A0\uFE0F  Port ${PORT} is in use. Killing the old process...`);
+    const { execSync } = require('child_process');
+    try {
+      // Find and kill the process occupying the port (Windows)
+      const result = execSync(`netstat -ano | findstr ":${PORT}" | findstr "LISTENING"`, { encoding: 'utf8' });
+      const lines = result.trim().split('\n');
+      const pids = new Set();
+      for (const line of lines) {
+        const parts = line.trim().split(/\s+/);
+        const pid = parts[parts.length - 1];
+        if (pid && pid !== String(process.pid)) pids.add(pid);
       }
-    } else {
-      throw err;
+      for (const pid of pids) {
+        try {
+          execSync(`taskkill /PID ${pid} /F`, { encoding: 'utf8' });
+          console.log(`   \u2705 Killed old process (PID ${pid})`);
+        } catch (e) { /* already dead */ }
+      }
+      // Wait a moment then retry
+      setTimeout(() => {
+        app.listen(PORT, () => {
+          console.log(`\u{1F680} Server running on http://localhost:${PORT}`);
+        });
+      }, 1000);
+    } catch (e) {
+      console.error(`\u274C Could not free port ${PORT}. Please run: taskkill /IM node.exe /F`);
+      process.exit(1);
     }
   });
 }

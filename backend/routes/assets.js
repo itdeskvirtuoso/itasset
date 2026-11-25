@@ -7,6 +7,9 @@ const XLSX = require('xlsx');
 const auth = require('../middleware/auth');
 const checkPermission = require('../middleware/roleCheck');
 const { toStr, pick, sendError } = require('../utils/security');
+const {
+  ownershipFilter, buildAssetFilter, pageParams, categoryClause, warrantyClause, LIST_SORT, deviceTypeLabel
+} = require('../utils/assetQuery');
 
 router.use(auth);
 
@@ -19,7 +22,7 @@ const ASSET_FIELDS = [
 
 // Kept in memory and parsed straight from the buffer: no temp files to clean up,
 // and the uploaded file name never touches a disk path
-const IMPORT_MAX_BYTES = 20 * 1024 * 1024;
+const IMPORT_MAX_BYTES = 50 * 1024 * 1024; // a 1-lakh-row register can be 25-30 MB uncompressed
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: IMPORT_MAX_BYTES, files: 1 },
@@ -36,7 +39,7 @@ const upload = multer({
 function receiveImportFile(req, res, next) {
   upload.single('file')(req, res, (err) => {
     if (!err) return next();
-    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 20 MB).' : err.message;
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 50 MB).' : err.message;
     res.status(400).json({ message });
   });
 }
@@ -123,15 +126,7 @@ function mapOwnership(raw) {
   return value.includes('rent') ? 'Rental' : 'VPEL';
 }
 
-// Ownership filter for a query. "Rental" matches rented assets; "VPEL" matches
-// everything else — including legacy rows saved as 'Owned', 'VIRTUOSO' or blank —
-// so the VPEL and Rental counts always sum to the total.
-function ownershipFilter(value) {
-  const scope = String(value || '').trim();
-  if (!scope || scope === 'All') return {};
-  if (/rent/i.test(scope)) return { ownership: 'Rental' };
-  return { ownership: { $ne: 'Rental' } };
-}
+// ownershipFilter() lives in utils/assetQuery.js, shared with the list screens.
 
 function mapRowToAsset(row, sheetDeviceType) {
   const assetTagNumber = findColumnValue(row, ['assettag', 'tagno', 'tagnumber', 'assetno']) || '';
@@ -237,6 +232,8 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     }
     const allAssets = [];
     const sheetResults = {};
+    const importStamp = Date.now().toString(36).toUpperCase();
+    let autoTagSeq = 0;
 
     for (const sheetName of workbook.SheetNames) {
       // Skip summary/user list sheets
@@ -312,7 +309,9 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
             asset.assetTagNumber = asset.serialNumber; // Use serial or product key as tag
           } else if (asset.make || asset.model || asset.assignedToName) {
             const prefix = asset.deviceType ? asset.deviceType.substring(0, 3).toUpperCase() : 'AST';
-            asset.assetTagNumber = `AUTO-${prefix}-${Math.floor(Math.random() * 1000000)}`;
+            // Unique per import: a random number used to repeat (about 4,900 clashes in 1 lakh rows),
+            // and every clash was silently dropped as a "duplicate".
+            asset.assetTagNumber = `AUTO-${prefix}-${importStamp}-${String(++autoTagSeq).padStart(6, '0')}`;
           } else {
             sheetSkippedReasons.push('Row empty (no serial, make, model, or username)');
             continue; // Skip completely empty rows
@@ -334,30 +333,41 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
       return res.status(400).json({ message: 'No valid asset data found in the file', sheetResults });
     }
 
-    // Bulk insert with ordered: false to skip duplicates
+    // Insert in batches of 1000 with ordered: false, so one duplicate never stops the rest,
+    // a 1-lakh-row file doesn't sit in one giant request, and the counts stay exact.
+    const IMPORT_BATCH = 1000;
     let imported = 0;
     let skipped = 0;
     let failed = 0;
     const errors = [];
 
-    try {
-      const result = await Asset.insertMany(allAssets, { ordered: false });
-      imported = result.length;
-      skipped = allAssets.length - imported;
-    } catch (err) {
-      if (err.code === 11000 || (err.writeErrors && err.writeErrors.length)) {
-        // Some duplicates were found
-        const writeErrors = err.writeErrors || [];
-        imported = err.insertedDocs ? err.insertedDocs.length : (allAssets.length - writeErrors.length);
-        const dupeErrors = writeErrors.filter((e) => e.err && e.err.code === 11000);
-        const otherErrors = writeErrors.filter((e) => !e.err || e.err.code !== 11000);
-        skipped = dupeErrors.length;
-        failed = otherErrors.length;
-        if (otherErrors.length > 0) {
-          errors.push(...otherErrors.slice(0, 5).map((e) => (e.err && e.err.errmsg) || 'Unknown error'));
+    for (let start = 0; start < allAssets.length; start += IMPORT_BATCH) {
+      const batch = allAssets.slice(start, start + IMPORT_BATCH);
+      try {
+        const result = await Asset.insertMany(batch, { ordered: false });
+        imported += result.length;
+        skipped += batch.length - result.length;
+      } catch (err) {
+        if (err.code === 11000 || (err.writeErrors && err.writeErrors.length)) {
+          const writeErrors = err.writeErrors || [];
+          const dupeErrors = writeErrors.filter((e) => (e.err ? e.err.code : e.code) === 11000);
+          const otherErrors = writeErrors.filter((e) => (e.err ? e.err.code : e.code) !== 11000);
+          const insertedNow = err.insertedDocs ? err.insertedDocs.length
+            : (err.result && typeof err.result.insertedCount === 'number' ? err.result.insertedCount
+              : batch.length - writeErrors.length);
+          imported += insertedNow;
+          skipped += dupeErrors.length;
+          failed += otherErrors.length;
+          if (otherErrors.length > 0 && errors.length < 5) {
+            errors.push(...otherErrors.slice(0, 5 - errors.length).map((e) => (e.err && e.err.errmsg) || e.errmsg || 'Unknown error'));
+          }
+        } else if (err.name === 'ValidationError' || err.name === 'CastError') {
+          // A bad row (e.g. an unknown status) - count it and keep importing the other batches
+          failed += batch.length;
+          if (errors.length < 5) errors.push(err.message);
+        } else {
+          throw err;
         }
-      } else {
-        throw err;
       }
     }
 
@@ -414,9 +424,27 @@ router.get('/search', async (req, res) => {
   }
 });
 
-// GET all assets
+// Fields the list screens show (keeps each page small)
+const LIST_FIELDS = 'assetTagNumber serialNumber deviceType make model softwareCategory purchaseDate warrantyEndDate ' +
+  'remark status assignedToName employeeId vendorName ownership createdAt updatedAt';
+
+// GET assets.
+//   With ?page= (or ?limit=): one page, filtered on the server ->
+//     { items, total, page, limit, pages }
+//   Filters: ownership, category, status, device, warranty, day, month, year, tz, q (see utils/assetQuery.js)
+//   Without paging params: the old full list, kept only so an old browser tab keeps working.
 router.get('/', async (req, res) => {
   try {
+    if (req.query.page !== undefined || req.query.limit !== undefined) {
+      const filter = buildAssetFilter(req.query);
+      const { page, limit, skip } = pageParams(req.query);
+      const [total, items] = await Promise.all([
+        Asset.countDocuments(filter),
+        Asset.find(filter).sort(LIST_SORT).skip(skip).limit(limit).select(LIST_FIELDS).lean()
+      ]);
+      return res.json({ items, total, page, limit, pages: Math.max(Math.ceil(total / limit), 1) });
+    }
+
     const filters = {};
     const status = toStr(req.query.status);
     const deviceType = toStr(req.query.deviceType);
@@ -424,10 +452,86 @@ router.get('/', async (req, res) => {
     if (deviceType) filters.deviceType = deviceType;
     Object.assign(filters, ownershipFilter(req.query.ownership));
 
-    const assets = await Asset.find(filters).sort({ createdAt: -1 }).lean();
+    const assets = await Asset.find(filters).sort(LIST_SORT).lean();
     res.json(assets);
   } catch (err) {
     sendError(res, err, 'assets/list');
+  }
+});
+
+// GET filter options for a list screen: device types and statuses that exist in the
+// ownership scope (and KPI card), plus how many assets that scope holds in total.
+router.get('/facets', async (req, res) => {
+  try {
+    const scope = { ...ownershipFilter(req.query.ownership) };
+    const category = categoryClause(toStr(req.query.category));
+    const match = category ? { $and: [scope, category] } : scope;
+
+    const [total, typeGroups, statuses] = await Promise.all([
+      Asset.countDocuments(match),
+      Asset.aggregate([
+        { $match: match },
+        { $group: { _id: { $toLower: { $trim: { input: { $toString: { $ifNull: ['$deviceType', ''] } } } } } } }
+      ]),
+      Asset.distinct('status', match)
+    ]);
+
+    const deviceTypes = typeGroups
+      .map((g) => g._id)
+      .filter((key) => typeof key === 'string' && key)
+      .map((key) => ({ value: key, label: deviceTypeLabel(key) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    res.json({ total, deviceTypes, statuses: statuses.filter(Boolean) });
+  } catch (err) {
+    sendError(res, err, 'assets/facets');
+  }
+});
+
+// GET warranty KPI counts for the ownership scope (counted by MongoDB, nothing downloaded)
+router.get('/warranty-stats', async (req, res) => {
+  try {
+    const scope = ownershipFilter(req.query.ownership);
+    const now = new Date();
+    const withScope = (clause) => ({ $and: [scope, clause] });
+    const [total, expired, expiring, valid, noDate] = await Promise.all([
+      Asset.countDocuments(scope),
+      Asset.countDocuments(withScope(warrantyClause('expired', now))),
+      Asset.countDocuments(withScope(warrantyClause('expiring', now))),
+      Asset.countDocuments(withScope(warrantyClause('valid', now))),
+      Asset.countDocuments(withScope(warrantyClause('no-date', now)))
+    ]);
+    res.json({ total, expired, expiring, valid, noDate, generatedAt: now });
+  } catch (err) {
+    sendError(res, err, 'assets/warranty-stats');
+  }
+});
+
+// GET every asset matching the same filters as the list, for Excel/PDF export.
+// Streamed straight from a database cursor, so even 1 lakh rows never sit in server memory
+// all at once and other users' requests keep being answered while it runs.
+const EXPORT_FIELDS = 'assetTagNumber serialNumber deviceType make model purchaseDate warrantyEndDate ' +
+  'remark status assignedToName employeeId vendorName ownership';
+
+router.get('/export', async (req, res) => {
+  const filter = buildAssetFilter(req.query);
+  let started = false;
+  try {
+    const cursor = Asset.find(filter).sort(LIST_SORT).select(EXPORT_FIELDS).lean().cursor({ batchSize: 2000 });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    let first = true;
+    for await (const doc of cursor) {
+      if (!started) { res.write('['); started = true; }
+      const chunk = (first ? '' : ',') + JSON.stringify(doc);
+      first = false;
+      if (!res.write(chunk)) await new Promise((resolve) => res.once('drain', resolve));
+    }
+    res.end(started ? ']' : '[]');
+  } catch (err) {
+    if (!started) return sendError(res, err, 'assets/export');
+    console.error('[assets/export]', err);
+    res.destroy(err); // the browser sees a failed download instead of a cut-off file
   }
 });
 
@@ -530,17 +634,12 @@ router.get('/dashboard-stats', async (req, res) => {
         label: `${monthNames[month.getMonth()]} ${String(month.getFullYear()).slice(-2)}`
       });
     }
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-
-    const liveAddedAssets = await Asset.find({ ...baseFilter, createdAt: { $gte: sixMonthsAgo } }).select('createdAt').lean();
-
-    const addedCounts = months.map(() => 0);
-    liveAddedAssets.forEach((doc) => {
-      if (!doc.createdAt) return;
-      const date = new Date(doc.createdAt);
-      const index = months.findIndex((m) => m.key === `${date.getFullYear()}-${date.getMonth()}`);
-      if (index !== -1) addedCounts[index]++; // future-dated records fall outside the window
-    });
+    // One count per month (uses the createdAt index) instead of loading every new asset -
+    // a 1-lakh-row import in one month would otherwise pull 1 lakh documents per refresh.
+    const monthStarts = [];
+    for (let i = 5; i >= -1; i--) monthStarts.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
+    const addedCounts = await Promise.all(months.map((m, i) =>
+      Asset.countDocuments({ ...baseFilter, createdAt: { $gte: monthStarts[i], $lt: monthStarts[i + 1] } })));
 
     const trendData = {
       labels: months.map((m) => m.label),

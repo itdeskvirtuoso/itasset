@@ -37,5 +37,13 @@ AssetSchema.index({ ownership: 1 });
 AssetSchema.index({ assignedToName: 1 });
 AssetSchema.index({ employeeId: 1 });
 AssetSchema.index({ serialNumber: 1 });
+// List screens: newest first, paged (_id keeps the order stable between pages)
+AssetSchema.index({ createdAt: -1, _id: -1 });
+// Dashboard "recent activity"
+AssetSchema.index({ updatedAt: -1 });
+// Warranty tracker: expired / expiring / active counts and filters
+AssetSchema.index({ warrantyEndDate: 1 });
+// Dashboard + KPI cards: status counts inside an ownership scope
+AssetSchema.index({ ownership: 1, status: 1 });
 
 module.exports = mongoose.model('Asset', AssetSchema);

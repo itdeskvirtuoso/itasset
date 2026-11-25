@@ -1482,20 +1482,15 @@ function getDaysLeft(dateStr) {
     return diff + ' days left';
 }
 
+// Warranty rows arrive already filtered and paged by the server (?warranty=expired|expiring|valid)
 function renderTable(assets) {
     const tbody = document.getElementById('warranty-table-body');
-    const filtered = assets.filter(a => {
-        if (currentFilter === 'all') return true;
-        return getWarrantyStatus(a) === currentFilter;
-    });
-
-    if (filtered.length === 0) {
+    if (!assets.length) {
         tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-muted);">No assets found for this filter.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = '';
-    filtered.forEach(asset => {
+    tbody.innerHTML = assets.map(asset => {
         try {
             const status = getWarrantyStatus(asset);
             const expiry = new Date(asset.warrantyEndDate);
@@ -1507,28 +1502,26 @@ function renderTable(assets) {
             if (status === 'expiring') { badgeClass = 'expiring'; badgeText = 'Expiring Soon'; }
             if (status === 'no-date') { badgeClass = 'no-date'; badgeText = 'No Warranty Info'; }
 
-            const row = document.createElement('tr');
-            row.setAttribute('data-status', status);
-            row.innerHTML =
+            return '<tr data-status="' + status + '">' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><strong>' + escapeHtml(asset.assetTagNumber || 'N/A') + '</strong><br><small style="color:var(--text-muted);">' + escapeHtml(asset.serialNumber || '') + '</small></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);">' + escapeHtml(asset.deviceType || 'N/A') + (asset.make ? ' <span style="color:var(--text-muted);">(' + escapeHtml(asset.make) + ')</span>' : '') + '</td>' +
 
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><div style="display:flex; flex-direction:column; gap:4px;"><span>' + (expiry && !isNaN(expiry.getTime()) ? expiry.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-') + '</span><span style="font-size:0.75rem; color:var(--text-muted); font-weight:500; background:#f1f5f9; padding:2px 6px; border-radius:4px; width:fit-content;">' + daysLeft + '</span></div></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><span class="warranty-badge ' + badgeClass + '">' + badgeText + '</span></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><button class="vendor-btn" data-tag="' + escapeHtml(asset.assetTagNumber || '') + '" data-manager="' + escapeHtml(asset.vendorName || '') + '" data-user="' + escapeHtml(asset.assignedToName || '') + '" onclick="contactManager(this.dataset)"><i class="fa-solid fa-user-tie"></i> Contact Manager</button>' +
-                '<div style="margin-top:4px;font-size:.75rem;color:var(--text-muted);">' + (asset.vendorName ? escapeHtml(asset.vendorName) : 'Manager not set') + '</div></td>';
-            tbody.appendChild(row);
+                '<div style="margin-top:4px;font-size:.75rem;color:var(--text-muted);">' + (asset.vendorName ? escapeHtml(asset.vendorName) : 'Manager not set') + '</div></td></tr>';
         } catch (err) {
-            tbody.insertAdjacentHTML('beforeend', '<tr><td colspan="5" style="color:red; padding:10px;">Error rendering asset ' + escapeHtml(asset.assetTagNumber) + ': ' + escapeHtml(err.message) + '</td></tr>');
+            return '<tr><td colspan="5" style="color:red; padding:10px;">Error rendering asset ' + escapeHtml(asset.assetTagNumber) + ': ' + escapeHtml(err.message) + '</td></tr>';
         }
-    });
+    }).join('');
 }
 
 function applyFilter(filter) {
     currentFilter = filter;
     document.querySelectorAll('#view-warranty .filter-bar .filter-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('filter-' + filter)?.classList.add('active');
-    renderTable(allAssets);
+    warrantyState.page = 1;
+    loadWarrantyPage();
 }
 
 // Warranty page: who to talk to about an asset's warranty - its Manager Name
@@ -1543,40 +1536,149 @@ function contactManager(data) {
     showToast('Contact ' + manager + (user ? ' (manager of ' + user + ')' : '') + ' regarding asset: ' + tag, 'info');
 }
 
+// =======================================================
+// SERVER-SIDE PAGING — shared by Reports, Warranty and the KPI pop-up.
+// The server filters, searches and counts (routes/assets.js + utils/assetQuery.js);
+// the browser only ever holds the 50 rows on screen. Exports pull the full filtered
+// set from /assets/export when asked.
+// =======================================================
+const LIST_PAGE_SIZE = 50;
+
+function userTimeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; }
+}
+
+// "?ownership=Rental&q=dell&tz=Asia/Kolkata" — the selected ownership scope plus any non-empty params
+function assetListQuery(params) {
+    const sp = new URLSearchParams();
+    if (window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All') sp.set('ownership', window.currentOwnershipFilter);
+    Object.keys(params || {}).forEach(key => {
+        const value = params[key];
+        if (value !== undefined && value !== null && String(value).trim() !== '') sp.set(key, String(value).trim());
+    });
+    const tz = userTimeZone();
+    if (tz) sp.set('tz', tz);
+    const text = sp.toString();
+    return text ? '?' + text : '';
+}
+
+async function fetchAssetPage(params, page) {
+    const query = assetListQuery(Object.assign({}, params, { page: page || 1, limit: LIST_PAGE_SIZE }));
+    const response = await fetch(API_URL + '/assets' + query);
+    if (!response.ok) throw new Error(await apiErrorMessage(response, 'Failed to fetch data (' + response.status + ')'));
+    const data = await response.json();
+    if (!data || !Array.isArray(data.items)) throw new Error('Unexpected reply from the server. Restart the backend after updating.');
+    // Asked for a page past the end (rows were deleted meanwhile): show the last real page instead
+    if (!data.items.length && data.total > 0 && data.page > data.pages) return fetchAssetPage(params, data.pages);
+    return data;
+}
+
+async function fetchAssetFacets(params) {
+    const response = await fetch(API_URL + '/assets/facets' + assetListQuery(params));
+    if (!response.ok) throw new Error(await apiErrorMessage(response, 'Failed to load filter options.'));
+    return response.json();
+}
+
+// Every asset matching the filters, for Excel/PDF. Never cached: a file must be current.
+async function fetchAssetsForExport(params) {
+    const response = await fetch(API_URL + '/assets/export' + assetListQuery(params), { cache: 'no-store' });
+    if (!response.ok) throw new Error(await apiErrorMessage(response, 'Export failed. Could not read the asset list.'));
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error('Export failed. Unexpected reply from the server.');
+    return rows;
+}
+
+const fmtListCount = (n) => Number(n || 0).toLocaleString('en-IN');
+
+// Pager under a table: « ‹ Page 3 of 2,000 › » and "Showing 101–150 of 1,00,000 assets".
+// Created once, right after the table's scroll wrapper; onGo(page) loads a page.
+function renderListPager(id, tbody, state, noun, onGo) {
+    const table = tbody && tbody.closest('table');
+    if (!table) return;
+    const anchor = table.closest('.table-responsive') || table;
+    let pager = document.getElementById(id);
+    if (!pager) {
+        pager = document.createElement('div');
+        pager.id = id;
+        pager.className = 'list-pager';
+        pager.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--border-soft, #e5e7eb);font-size:.85rem;color:var(--text-muted, #64748b);';
+        anchor.insertAdjacentElement('afterend', pager);
+    }
+    const total = state.total || 0;
+    const pages = Math.max(state.pages || 1, 1);
+    const page = Math.min(Math.max(state.page || 1, 1), pages);
+    const from = total ? (page - 1) * LIST_PAGE_SIZE + 1 : 0;
+    const to = Math.min(page * LIST_PAGE_SIZE, total);
+    const btn = (label, target, title, disabled) =>
+        '<button type="button" class="secondary-btn btn-sm" data-page="' + target + '" title="' + title + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+    pager.hidden = total <= LIST_PAGE_SIZE && page === 1;
+    pager.innerHTML =
+        '<span>Showing <strong>' + fmtListCount(from) + '–' + fmtListCount(to) + '</strong> of <strong>' + fmtListCount(total) + '</strong> ' + noun + '</span>' +
+        '<span style="display:flex;align-items:center;gap:6px;">' +
+        btn('<i class="fa-solid fa-angles-left"></i>', 1, 'First page', page <= 1 || !onGo) +
+        btn('<i class="fa-solid fa-angle-left"></i>', page - 1, 'Previous page', page <= 1 || !onGo) +
+        '<span style="padding:0 6px;">Page <strong>' + fmtListCount(page) + '</strong> of ' + fmtListCount(pages) + '</span>' +
+        btn('<i class="fa-solid fa-angle-right"></i>', page + 1, 'Next page', page >= pages || !onGo) +
+        btn('<i class="fa-solid fa-angles-right"></i>', pages, 'Last page', page >= pages || !onGo) +
+        '</span>';
+    pager.onclick = (e) => {
+        const b = e.target.closest('button[data-page]');
+        if (!b || b.disabled || !onGo) return;
+        onGo(parseInt(b.dataset.page, 10));
+        const top = table.getBoundingClientRect().top + window.scrollY - 120;
+        if (table.getBoundingClientRect().top < 0) window.scrollTo({ top, behavior: 'smooth' });
+    };
+}
+
+// Warranty tracker: the KPI counts come from /assets/warranty-stats (counted by the database)
+// and the table shows one page at a time, so 1 lakh assets load as fast as 100.
+const warrantyState = { page: 1, total: 0, pages: 1, requestId: 0 };
+
 async function loadWarrantyData() {
+    warrantyState.page = 1;
+    const statsPromise = loadWarrantyStats();
+    await Promise.all([statsPromise, loadWarrantyPage()]);
+}
+
+async function loadWarrantyStats() {
+    const ids = ['kpi-expiring', 'kpi-expired', 'kpi-valid', 'kpi-total-tracked'];
     try {
-        const tbody = document.getElementById('warranty-table-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading warranty data...</td></tr>';
-
-        const response = await fetch(`${API_URL}/assets${window.getOwnershipQuery()}`);
-        if (!response.ok) throw new Error('Backend error');
-        const assets = await response.json();
-
-        allAssets = assets;
-
-        let expiring = 0, expired = 0, valid = 0;
-        assets.forEach(a => {
-            const s = getWarrantyStatus(a);
-            if (s === 'expiring') expiring++;
-            else if (s === 'expired') expired++;
-            else if (s === 'valid') valid++;
-        });
-
-        document.getElementById('kpi-expiring').textContent = expiring;
-        document.getElementById('kpi-expired').textContent = expired;
-        document.getElementById('kpi-valid').textContent = valid + expiring;
-        document.getElementById('kpi-total-tracked').textContent = allAssets.length;
-
-        renderTable(allAssets);
-
+        const response = await fetch(API_URL + '/assets/warranty-stats' + assetListQuery({}));
+        if (!response.ok) throw new Error(await apiErrorMessage(response, 'Backend error'));
+        const s = await response.json();
+        document.getElementById('kpi-expiring').textContent = fmtListCount(s.expiring);
+        document.getElementById('kpi-expired').textContent = fmtListCount(s.expired);
+        document.getElementById('kpi-valid').textContent = fmtListCount(s.valid + s.expiring);
+        document.getElementById('kpi-total-tracked').textContent = fmtListCount(s.total);
     } catch (err) {
         console.error(err);
-        showToast('Database loading failed. Is the backend running?', 'error');
-        document.getElementById('warranty-table-body').innerHTML =
-            '<tr><td colspan="5" style="text-align:center;padding:40px;color:#C0392B;"><i class="fa-solid fa-circle-exclamation"></i> Failed to load data. Is the backend running?</td></tr>';
-        ['kpi-expiring', 'kpi-expired', 'kpi-valid', 'kpi-total-tracked'].forEach(id => {
-            document.getElementById(id).textContent = '0';
+        ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '0'; });
+    }
+}
+
+async function loadWarrantyPage() {
+    const tbody = document.getElementById('warranty-table-body');
+    if (!tbody) return;
+    const requestId = ++warrantyState.requestId;
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading warranty data...</td></tr>';
+    try {
+        const params = { warranty: currentFilter === 'all' ? '' : currentFilter };
+        const result = await fetchAssetPage(params, warrantyState.page);
+        if (requestId !== warrantyState.requestId) return;
+        Object.assign(warrantyState, { page: result.page, total: result.total, pages: result.pages });
+        allAssets = result.items;
+        renderTable(result.items);
+        renderListPager('warranty-pager', tbody, warrantyState, 'assets', (page) => {
+            warrantyState.page = page;
+            loadWarrantyPage();
         });
+    } catch (err) {
+        if (requestId !== warrantyState.requestId) return;
+        console.error(err);
+        showToast(err.message || 'Database loading failed. Is the backend running?', 'error');
+        tbody.innerHTML =
+            '<tr><td colspan="5" style="text-align:center;padding:40px;color:#C0392B;"><i class="fa-solid fa-circle-exclamation"></i> Failed to load data. Is the backend running?</td></tr>';
+        renderListPager('warranty-pager', tbody, { page: 1, pages: 1, total: 0 }, 'assets', null);
     }
 }
 
@@ -1599,7 +1701,7 @@ const REPORTS_SEARCH_KEYS = {
 const REPORTS_SEARCH_FIELDS = ['assetTagNumber', 'serialNumber', 'deviceType', 'make', 'model', 'softwareCategory',
     'status', 'assignedToName', 'employeeId', 'remark', 'vendorName', 'macAddress', 'processor', 'os'];
 
-const reportsState = { data: [], loaded: false, requestId: 0 };
+const reportsState = { items: [], loaded: false, requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, scopeKey: null };
 
 function reportsEsc(value) {
     return String(value == null ? '' : value)
@@ -1678,24 +1780,18 @@ function setSelectOptions(select, placeholder, options) {
     select.value = options.some(o => o.value === previous) ? previous : '';
 }
 
-function buildReportsFilterOptions(data) {
-    const devices = new Map(); // lowercase -> label (merges "Laptop" / "LAPTOP")
-    const statuses = new Set();
-    data.forEach(a => {
-        const type = (a.deviceType || '').trim();
-        if (type && !devices.has(type.toLowerCase())) {
-            devices.set(type.toLowerCase(), type.charAt(0).toUpperCase() + type.slice(1).toLowerCase());
-        }
-        if (a.status) statuses.add(a.status);
-    });
-
-    setSelectOptions(document.getElementById('reports-filter-device'), 'All device types',
-        [...devices.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label })));
+// Device and status dropdowns from /assets/facets: every type in the ownership scope,
+// not just the ones on the current page.
+function applyReportsFacets(facets) {
+    const before = getReportsFilters();
+    setSelectOptions(document.getElementById('reports-filter-device'), 'All device types', facets.deviceTypes || []);
     // Always offer every status, plus any unexpected ones found in the data
-    const statusList = REPORTS_STATUS_ORDER
-        .concat([...statuses].filter(s => !REPORTS_STATUS_ORDER.includes(s)).sort());
+    const extra = (facets.statuses || []).filter(s => !REPORTS_STATUS_ORDER.includes(s)).sort();
     setSelectOptions(document.getElementById('reports-filter-status'), 'All statuses',
-        statusList.map(s => ({ value: s, label: s })));
+        REPORTS_STATUS_ORDER.concat(extra).map(s => ({ value: s, label: s })));
+    // A chosen type that no longer exists was cleared: reload so the table matches the dropdown
+    const after = getReportsFilters();
+    if (before.device !== after.device || before.status !== after.status) renderReports();
 }
 
 function getReportsFilters() {
@@ -1714,44 +1810,75 @@ function reportsStatusClass(status) {
     return (status || 'unknown').toLowerCase().replace(/\s+/g, '-');
 }
 
-function renderReports() {
-    const tbody = document.getElementById('reports-table-body');
-    const countEl = document.getElementById('reports-count');
+// The filters as query params for the server (search text included)
+function reportsFilterParams() {
+    const f = getReportsFilters();
+    return { q: f.query.trim(), day: f.day, month: f.month, year: f.year, device: f.device, status: f.status };
+}
+
+function updateReportsControls() {
+    const f = getReportsFilters();
     const resetBtn = document.getElementById('reports-reset');
     const clearBtn = document.getElementById('reports-search-clear');
-    if (!tbody) return;
+    if (clearBtn) clearBtn.hidden = !f.query;
+    if (resetBtn) resetBtn.disabled = !(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
+}
 
+// Any filter or search change: back to page 1 and ask the server
+function renderReports() {
+    reportsState.page = 1;
+    loadReportsPage();
+}
+
+async function loadReportsPage() {
+    const tbody = document.getElementById('reports-table-body');
+    const countEl = document.getElementById('reports-count');
+    if (!tbody) return;
+    updateReportsControls();
+
+    const requestId = ++reportsState.requestId;
+    if (countEl) countEl.textContent = 'Loading…';
+    tbody.style.opacity = '0.55';
+
+    try {
+        const result = await fetchAssetPage(reportsFilterParams(), reportsState.page);
+        if (requestId !== reportsState.requestId) return; // a newer search or page superseded this one
+        Object.assign(reportsState, { page: result.page, total: result.total, pages: result.pages, items: result.items, loaded: true });
+        drawReportsRows(result.items);
+    } catch (err) {
+        if (requestId !== reportsState.requestId) return;
+        console.error(err);
+        showToast(err.message || 'Database loading failed. Is the backend running?', 'error');
+        if (countEl) countEl.textContent = '';
+        tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty" style="color:#dc2626;">Error: ' + reportsEsc(err.message) + '</td></tr>';
+        renderListPager('reports-pager', tbody, { page: 1, pages: 1, total: 0 }, 'assets', null);
+    } finally {
+        if (requestId === reportsState.requestId) tbody.style.opacity = '';
+    }
+}
+
+function drawReportsRows(rows) {
+    const tbody = document.getElementById('reports-table-body');
+    const countEl = document.getElementById('reports-count');
     const f = getReportsFilters();
     const terms = parseReportsQuery(f.query);
     const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
-    if (clearBtn) clearBtn.hidden = !f.query;
-    if (resetBtn) resetBtn.disabled = !hasFilters;
-
-    const all = reportsState.data;
-    const filtered = all.filter(a => {
-        if (f.device && (a.deviceType || '').trim().toLowerCase() !== f.device) return false;
-        if (f.status && a.status !== f.status) return false;
-        if (f.day || f.month || f.year) {
-            const d = reportsDate(a);
-            if (!d) return false;
-            if (f.year && String(d.getFullYear()) !== f.year) return false;
-            if (f.month && String(d.getMonth()) !== f.month) return false;
-            if (f.day && String(d.getDate()) !== f.day) return false;
-        }
-        return !terms.length || reportsMatches(a, terms);
-    });
-
-    window.currentReportsFilteredData = filtered;
+    const total = reportsState.total;
+    const scopeTotal = reportsState.scopeTotal;
 
     if (countEl) {
-        countEl.innerHTML = filtered.length === all.length
-            ? '<strong>' + all.length + '</strong> assets'
-            : '<strong>' + filtered.length + '</strong> of ' + all.length + ' assets';
+        countEl.innerHTML = !hasFilters || scopeTotal == null
+            ? '<strong>' + fmtListCount(total) + '</strong> assets'
+            : '<strong>' + fmtListCount(total) + '</strong> of ' + fmtListCount(scopeTotal) + ' assets';
     }
+    renderListPager('reports-pager', tbody, reportsState, 'assets', (page) => {
+        reportsState.page = page;
+        loadReportsPage();
+    });
 
-    if (!filtered.length) {
+    if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty">' +
-            (all.length
+            (hasFilters
                 ? 'No assets match your search or filters.<br><button type="button" class="secondary-btn btn-sm" onclick="clearReportsFilters()"><i class="fa-solid fa-rotate-left"></i> Clear filters</button>'
                 : 'No assets found in database.') +
             '</td></tr>';
@@ -1767,7 +1894,7 @@ function renderReports() {
         return d ? d.toLocaleDateString() : '-';
     };
 
-    tbody.innerHTML = filtered.map(a => {
+    tbody.innerHTML = rows.map(a => {
         const id = reportsEsc(a._id);
         return '<tr>' +
             '<td><strong>' + (a.assetTagNumber ? hl(a.assetTagNumber) : 'N/A') + '</strong></td>' +
@@ -1790,34 +1917,33 @@ function renderReports() {
     }).join('');
 }
 
+// Opening Reports, switching ownership, or after an edit/delete/import: refresh the
+// dropdown options and the page the user is on (it stays on that page).
 async function fetchReportsData() {
     const tbody = document.getElementById('reports-table-body');
-    const countEl = document.getElementById('reports-count');
     if (!tbody) return;
     bindReportsControls();
-
-    const requestId = ++reportsState.requestId;
     if (!reportsState.loaded) {
         tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
     }
-    if (countEl) countEl.textContent = 'Loading…';
-
-    try {
-        const response = await fetch(API_URL + '/assets' + window.getOwnershipQuery());
-        if (!response.ok) throw new Error('Failed to fetch data (' + response.status + ')');
-        const data = await response.json();
-        if (requestId !== reportsState.requestId) return; // a newer load superseded this one
-
-        reportsState.data = Array.isArray(data) ? data : (data.assets || data.data || []);
-        reportsState.loaded = true;
-        buildReportsFilterOptions(reportsState.data);
-        renderReports();
-    } catch (err) {
-        if (requestId !== reportsState.requestId) return;
-        console.error(err);
-        showToast('Database loading failed. Is the backend running?', 'error');
-        if (countEl) countEl.textContent = '';
-        tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty" style="color:#dc2626;">Error: ' + reportsEsc(err.message) + '</td></tr>';
+    const scopeKey = window.currentOwnershipFilter || 'All';
+    if (reportsState.scopeKey !== scopeKey) {
+        reportsState.page = 1; // a different ownership scope starts from the top
+        reportsState.scopeKey = scopeKey;
+    }
+    const facets = fetchAssetFacets({}).then(f => {
+        reportsState.scopeTotal = f.total;
+        applyReportsFacets(f);
+    }).catch(err => console.error('Reports filter options:', err));
+    await Promise.all([facets, loadReportsPage()]);
+    // The count line needs the scope total; redraw it once both have arrived
+    if (reportsState.loaded) {
+        const countEl = document.getElementById('reports-count');
+        const f = getReportsFilters();
+        const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
+        if (countEl && hasFilters && reportsState.scopeTotal != null) {
+            countEl.innerHTML = '<strong>' + fmtListCount(reportsState.total) + '</strong> of ' + fmtListCount(reportsState.scopeTotal) + ' assets';
+        }
     }
 }
 
@@ -1831,7 +1957,7 @@ function bindReportsControls() {
     let timer = null;
     search.addEventListener('input', () => {
         clearTimeout(timer);
-        timer = setTimeout(renderReports, 120);
+        timer = setTimeout(renderReports, 300); // server round trip: wait for a pause in typing
     });
     search.addEventListener('keydown', e => {
         if (e.key === 'Escape' && search.value) {
@@ -2153,7 +2279,7 @@ const KPI_TITLES = {
 };
 const KPI_SEARCH_FIELDS = { assets: REPORTS_SEARCH_FIELDS };
 
-const kpiState = { category: null, rows: [], requestId: 0 };
+const kpiState = { category: null, rows: [], requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, loadedOnce: false };
 
 function kpiType(asset) {
     return (asset.deviceType || '').trim().toLowerCase();
@@ -2173,6 +2299,8 @@ function kpiPermission(name) {
     return perms.includes('*') || perms.includes(name);
 }
 
+// KPI pop-up: one page at a time from the server. The card's category, day/month/year,
+// device type and search all go to /assets as filters.
 window.openKpiModal = async function (category) {
     const reopening = kpiState.category === category;
     kpiState.category = category;
@@ -2192,6 +2320,7 @@ window.openKpiModal = async function (category) {
     }
 
     renderKpiHead();
+    if (!reopening) kpiState.page = 1; // reopening after an edit/delete keeps the page
     if (!reopening || !kpiState.rows.length) {
         kpiState.rows = [];
         tbody.innerHTML = '<tr><td colspan="14" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
@@ -2205,34 +2334,18 @@ window.openKpiModal = async function (category) {
         modal.querySelector('.modal-content').style.transform = 'scale(1)';
     }
 
-    const requestId = ++kpiState.requestId;
-    try {
-        const response = await fetch(API_URL + '/assets' + window.getOwnershipQuery(true));
-        if (!response.ok) throw new Error('Failed to fetch data (' + response.status + ')');
-        const data = await response.json();
-        if (requestId !== kpiState.requestId) return; // a newer card/refresh superseded this load
-
-        const list = Array.isArray(data) ? data : (data.assets || data.data || []);
-        const matches = KPI_ASSET_CATEGORIES[category] || (() => true);
-        kpiState.rows = list.filter(matches);
-
+    // Device options and the card's total come from the server, for the whole card - not one page
+    const facets = fetchAssetFacets({ category }).then(f => {
+        if (kpiState.category !== category) return;
+        kpiState.scopeTotal = f.total;
         if (deviceFilter && !deviceFilter.hidden) {
-            const types = new Map();
-            kpiState.rows.forEach(a => {
-                const t = (a.deviceType || '').trim();
-                if (t && !types.has(t.toLowerCase())) types.set(t.toLowerCase(), t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
-            });
-            setSelectOptions(deviceFilter, 'All Device Types',
-                [...types.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label })));
+            const before = deviceFilter.value;
+            setSelectOptions(deviceFilter, 'All Device Types', f.deviceTypes || []);
+            if (deviceFilter.value !== before) renderKpiRows();
         }
-        renderKpiRows();
-    } catch (error) {
-        if (requestId !== kpiState.requestId) return;
-        console.error('Error fetching KPI data:', error);
-        showToast('Database loading failed. Is the backend running?', 'error');
-        if (countEl) countEl.textContent = '';
-        tbody.innerHTML = '<tr><td colspan="14" class="inventory-empty" style="color:#dc2626;">Failed to load data: ' + reportsEsc(error.message) + '</td></tr>';
-    }
+    }).catch(err => console.error('KPI filter options:', err));
+    await Promise.all([facets, loadKpiPage()]);
+    if (kpiState.category === category && kpiState.loadedOnce) drawKpiCount();
 };
 
 function renderKpiHead() {
@@ -2246,54 +2359,77 @@ function renderKpiHead() {
     return cols.length;
 }
 
+function kpiFilterParams() {
+    const val = id => document.getElementById(id)?.value || '';
+    const deviceEl = document.getElementById('kpi-filter-device');
+    return {
+        category: kpiState.category,
+        day: val('kpi-filter-day'),
+        month: val('kpi-filter-month'),
+        year: val('kpi-filter-year'),
+        device: deviceEl && !deviceEl.hidden ? deviceEl.value : '',
+        q: val('kpi-filter-search').trim()
+    };
+}
+
+function kpiHasFilters() {
+    const p = kpiFilterParams();
+    return !!(p.day || p.month || p.year || p.device || p.q);
+}
+
+function drawKpiCount() {
+    const countEl = document.getElementById('kpi-count');
+    if (!countEl) return;
+    const total = kpiState.total;
+    countEl.innerHTML = !kpiHasFilters() || kpiState.scopeTotal == null
+        ? '<strong>' + fmtListCount(total) + '</strong> records'
+        : '<strong>' + fmtListCount(total) + '</strong> of ' + fmtListCount(kpiState.scopeTotal) + ' records';
+}
+
+// Any filter or search change: back to page 1
 function renderKpiRows() {
+    if (!kpiState.category) return;
+    kpiState.page = 1;
+    loadKpiPage();
+}
+
+async function loadKpiPage() {
     const category = kpiState.category;
     if (!category) return;
     const tbody = document.getElementById('kpi-modal-body');
     const countEl = document.getElementById('kpi-count');
     const colCount = document.querySelectorAll('#kpi-modal-thead th').length || 14;
-    const val = id => document.getElementById(id)?.value || '';
-    const day = val('kpi-filter-day'), month = val('kpi-filter-month'), year = val('kpi-filter-year');
-    const device = document.getElementById('kpi-filter-device')?.hidden ? '' : val('kpi-filter-device');
-    const searchFields = KPI_SEARCH_FIELDS.assets;
-    const terms = parseReportsQuery(val('kpi-filter-search')).map(t =>
-        t.fields === REPORTS_SEARCH_FIELDS ? Object.assign({}, t, { fields: searchFields }) : t);
+    const requestId = ++kpiState.requestId;
+    if (countEl) countEl.textContent = 'Loading…';
+    tbody.style.opacity = '0.55';
 
-    const all = kpiState.rows;
-    const filtered = all.filter(row => {
-        if (device && kpiType(row) !== device) return false;
-        if (day || month || year) {
-            const d = kpiRowDate(row);
-            if (!d) return false;
-            if (year && String(d.getFullYear()) !== year) return false;
-            if (month && String(d.getMonth()) !== month) return false;
-            if (day && String(d.getDate()) !== day) return false;
+    try {
+        const result = await fetchAssetPage(kpiFilterParams(), kpiState.page);
+        if (requestId !== kpiState.requestId) return; // a newer card/filter/page superseded this load
+        Object.assign(kpiState, { page: result.page, total: result.total, pages: result.pages, rows: result.items, loadedOnce: true });
+        drawKpiCount();
+        renderListPager('kpi-pager', tbody, kpiState, 'records', (page) => {
+            kpiState.page = page;
+            loadKpiPage();
+        });
+
+        const rows = result.items;
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="inventory-empty">' +
+                (kpiHasFilters()
+                    ? 'No records match your filters.<br><button type="button" class="secondary-btn btn-sm" onclick="clearKpiFilters()"><i class="fa-solid fa-rotate-left"></i> Clear filters</button>'
+                    : 'No records found for this category.') +
+                '</td></tr>';
+            return;
         }
-        return !terms.length || reportsMatches(row, terms);
-    });
-    window.currentKpiFilteredData = filtered;
 
-    if (countEl) {
-        countEl.innerHTML = filtered.length === all.length
-            ? '<strong>' + all.length + '</strong> records'
-            : '<strong>' + filtered.length + '</strong> of ' + all.length + ' records';
-    }
-
-    if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="inventory-empty">' +
-            (all.length
-                ? 'No records match your filters.<br><button type="button" class="secondary-btn btn-sm" onclick="clearKpiFilters()"><i class="fa-solid fa-rotate-left"></i> Clear filters</button>'
-                : 'No records found for this category.') +
-            '</td></tr>';
-        return;
-    }
-
-    const hl = v => reportsHighlight(v, terms);
-    const cell = (v, fallback) => (v || v === 0 ? hl(v) : fallback);
-    const isSoftware = category === 'Software';
-    const canEdit = kpiPermission('edit_asset');
-    const canDelete = kpiPermission('delete_asset');
-    const html = filtered.map(a => {
+        const terms = parseReportsQuery(kpiFilterParams().q);
+        const hl = v => reportsHighlight(v, terms);
+        const cell = (v, fallback) => (v || v === 0 ? hl(v) : fallback);
+        const isSoftware = category === 'Software';
+        const canEdit = kpiPermission('edit_asset');
+        const canDelete = kpiPermission('delete_asset');
+        tbody.innerHTML = rows.map(a => {
             const id = reportsEsc(a._id);
             const makeModel = [a.make, a.model && a.model !== a.make ? a.model : ''].filter(Boolean).join(' ');
             return '<tr>' +
@@ -2312,8 +2448,17 @@ function renderKpiRows() {
                 (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
                 (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
                 '</td></tr>';
-    }).join('');
-    tbody.innerHTML = html;
+        }).join('');
+    } catch (error) {
+        if (requestId !== kpiState.requestId) return;
+        console.error('Error fetching KPI data:', error);
+        showToast(error.message || 'Database loading failed. Is the backend running?', 'error');
+        if (countEl) countEl.textContent = '';
+        tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="inventory-empty" style="color:#dc2626;">Failed to load data: ' + reportsEsc(error.message) + '</td></tr>';
+        renderListPager('kpi-pager', tbody, { page: 1, pages: 1, total: 0 }, 'records', null);
+    } finally {
+        if (requestId === kpiState.requestId) tbody.style.opacity = '';
+    }
 }
 
 let kpiControlsBound = false;
@@ -2326,7 +2471,7 @@ function bindKpiControls() {
     let timer = null;
     search.addEventListener('input', () => {
         clearTimeout(timer);
-        timer = setTimeout(renderKpiRows, 120);
+        timer = setTimeout(renderKpiRows, 300);
     });
     search.addEventListener('keydown', e => {
         if (e.key === 'Enter') {
@@ -2370,6 +2515,9 @@ window.closeKpiModal = function () {
     kpiState.requestId++; // ignore any load still in flight
     kpiState.category = null;
     kpiState.rows = [];
+    kpiState.page = 1;
+    kpiState.scopeTotal = null;
+    kpiState.loadedOnce = false;
     resetKpiFilterInputs();
 };
 
@@ -2832,6 +2980,10 @@ const xlBorder = (color) => ({
 // If the library was blocked (offline, ad blocker) or the write fails for any
 // reason, the same rows still go out as a CSV rather than failing silently.
 // `columns` is ASSET_EXPORT_COLUMNS; `rows` holds the raw values from exportRow().
+// Above this many rows the body is written without per-cell styling (header stays styled):
+// a styled 1-lakh-row sheet needs ~13 lakh style objects and can run the browser out of memory.
+const EXCEL_STYLED_ROW_LIMIT = 20000;
+
 function downloadExcel(filename, sheetName, columns, rows) {
     const headers = columns.map(col => col.header);
     const csvRows = () => rows.map(r => r.map(exportText));
@@ -2861,8 +3013,18 @@ function downloadExcel(filename, sheetName, columns, rows) {
         });
 
         // Body
+        const plainBody = rows.length > EXCEL_STYLED_ROW_LIMIT;
         rows.forEach((row, i) => {
             const r = i + 1;
+            if (plainBody) {
+                columns.forEach((col, c) => {
+                    const raw = row[c];
+                    sheet[XL.utils.encode_cell({ r, c })] = col.type === 'date' && raw instanceof Date
+                        ? { t: 'n', v: excelSerial(raw), z: 'dd-mmm-yyyy' }
+                        : { t: 's', v: exportText(raw) };
+                });
+                return;
+            }
             const banded = i % 2 === 1;
             columns.forEach((col, c) => {
                 const ref = XL.utils.encode_cell({ r, c });
@@ -2908,14 +3070,14 @@ function downloadExcel(filename, sheetName, columns, rows) {
         });
 
         // Taller header band, comfortable body rows
-        sheet['!rows'] = [{ hpt: 28 }].concat(rows.map(() => ({ hpt: 19 })));
+        sheet['!rows'] = plainBody ? [{ hpt: 28 }] : [{ hpt: 28 }].concat(rows.map(() => ({ hpt: 19 })));
 
         // Filter dropdowns on every header cell
         sheet['!autofilter'] = { ref: sheet['!ref'] };
 
         const book = XL.utils.book_new();
         XL.utils.book_append_sheet(book, sheet, String(sheetName || 'Sheet1').slice(0, 31));
-        XL.writeFile(book, filename);
+        XL.writeFile(book, filename, { compression: true }); // zipped: a 1-lakh-row file is ~10x smaller
     } catch (err) {
         console.error('Excel export failed, falling back to CSV', err);
         downloadCsv(filename.replace(/\.xlsx$/i, '.csv'), headers, csvRows());
@@ -2929,74 +3091,90 @@ function assetExportFilename(prefix) {
     return String(prefix).replace(/\s+/g, '_') + scope + '_' + new Date().toISOString().split('T')[0] + '.xlsx';
 }
 
-// rows are plain asset records — whatever the screen is currently showing
+// rows are plain asset records
 function exportAssetsWorkbook(rows, prefix) {
     const body = rows.map(exportRow);
     downloadExcel(assetExportFilename(prefix), 'Asset Register', ASSET_EXPORT_COLUMNS, body);
-    showToast('Exported ' + rows.length + (rows.length === 1 ? ' asset.' : ' assets.'), 'success');
+    showToast('Exported ' + fmtListCount(rows.length) + (rows.length === 1 ? ' asset.' : ' assets.'), 'success');
 }
 
-// Reports screen: exports exactly the rows the filters and search have left on screen,
-// so what you see is what lands in the file.
-window.exportReportsToExcel = function () {
-    const rows = window.currentReportsFilteredData;
-    if (Array.isArray(rows) && rows.length) {
-        exportAssetsWorkbook(rows, 'Asset_Register');
-        return;
+// Shared by every export button: pull the full filtered set from the server, then write the file
+let exportInProgress = false;
+async function exportFromServer(params, prefix, emptyMessage) {
+    if (exportInProgress) {
+        showToast('An export is already being prepared…', 'info');
+        return false;
     }
-    if (reportsState.loaded && !reportsState.data.length) {
-        showToast('There are no assets in the register yet.', 'warning');
-        return;
-    }
-    if (reportsState.loaded) {
-        showToast('No assets match the current filters — clear them and try again.', 'warning');
-        return;
-    }
-    window.exportData('assets'); // table hasn't loaded yet: pull the register straight from the server
-};
-
-// Fallback path (and the Export Data dialog): fetch the register for the selected
-// ownership scope. cache: 'no-store' skips the app's 60s fetch cache so the file can
-// never be built from a stale or half-read response.
-window.exportData = async function (type) {
-    if (type && type !== 'assets') return;
-    showToast('Preparing Excel export…', 'info');
+    exportInProgress = true;
     try {
-        const response = await fetch(API_URL + '/assets' + window.getOwnershipQuery(), { cache: 'no-store' });
-        if (!response.ok) throw new Error(await apiErrorMessage(response, 'Export failed. Could not read the asset list.'));
-        const data = await response.json();
-        const rows = Array.isArray(data) ? data : (data.assets || data.data || []);
+        showToast('Preparing Excel export…', 'info');
+        const rows = await fetchAssetsForExport(params);
         if (!rows.length) {
-            showToast('There are no assets in this ownership scope to export.', 'warning');
-            return;
+            showToast(emptyMessage, 'warning');
+            return false;
         }
-        exportAssetsWorkbook(rows, 'Asset_Register');
-        closeExportModal();
+        if (rows.length > EXCEL_STYLED_ROW_LIMIT) {
+            showToast('Writing ' + fmtListCount(rows.length) + ' rows — this can take up to a minute…', 'info');
+            await new Promise(resolve => setTimeout(resolve, 50)); // let the message paint first
+        }
+        exportAssetsWorkbook(rows, prefix);
+        return true;
     } catch (err) {
         console.error(err);
         showToast(err.message || 'Export failed. Could not read the asset list.', 'error');
+        return false;
+    } finally {
+        exportInProgress = false;
     }
+}
+
+// Reports screen: exports every asset matching the current filters and search
+// (all pages, not just the one on screen) - what you filtered is what lands in the file.
+window.exportReportsToExcel = function () {
+    const hasFilters = Object.values(reportsFilterParams()).some(Boolean);
+    return exportFromServer(reportsFilterParams(), 'Asset_Register',
+        hasFilters ? 'No assets match the current filters — clear them and try again.' : 'There are no assets in the register yet.');
 };
 
-// KPI popup: exports the filtered rows behind the card that is open
+// The Export Data dialog: the whole register for the selected ownership scope
+window.exportData = async function (type) {
+    if (type && type !== 'assets') return;
+    const ok = await exportFromServer({}, 'Asset_Register', 'There are no assets in this ownership scope to export.');
+    if (ok && typeof closeExportModal === 'function') closeExportModal();
+};
+
+// KPI popup: every record behind the open card that matches its filters
 window.exportKpiData = function () {
-    const rows = window.currentKpiFilteredData;
-    if (!Array.isArray(rows) || !rows.length) {
-        showToast('Nothing to export — no records match the current filters.', 'warning');
+    if (!kpiState.category) return;
+    return exportFromServer(kpiFilterParams(), (window.currentKpiCategory || 'Assets') + '_Assets',
+        'Nothing to export — no records match the current filters.');
+};
+
+// A PDF of tens of thousands of rows is thousands of pages and can crash the tab:
+// past this many rows the user is pointed to Excel instead.
+const PDF_MAX_ROWS = 3000;
+
+window.exportReportsToPDF = async function () {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        if (window.showToast) window.showToast('PDF Library not loaded yet. Please wait a moment.', 'error');
         return;
     }
-    exportAssetsWorkbook(rows, (window.currentKpiCategory || 'Assets') + '_Assets');
-};
-
-window.exportReportsToPDF = function () {
-    const data = window.currentReportsFilteredData;
-    if (!data || data.length === 0) {
+    let data;
+    try {
+        showToast('Preparing PDF…', 'info');
+        data = await fetchAssetsForExport(reportsFilterParams());
+    } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Export failed. Could not read the asset list.', 'error');
+        return;
+    }
+    if (!data.length) {
         if (window.showToast) window.showToast('No data available to export.', 'warning');
         return;
     }
-
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-        if (window.showToast) window.showToast('PDF Library not loaded yet. Please wait a moment.', 'error');
+    if (data.length > PDF_MAX_ROWS) {
+        showToast(fmtListCount(data.length) + ' rows is too many for a PDF (max ' + fmtListCount(PDF_MAX_ROWS) +
+            '). Narrow the filters, or use Export Excel for the full list.', 'warning');
         return;
     }
 
