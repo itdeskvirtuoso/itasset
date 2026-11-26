@@ -2,6 +2,7 @@
 // LOGIN FLOW
 // 1. Welcome  — swipe the slider (or focus it and press Enter)
 // 2. Sign in  — username + password, checked by the server against MongoDB
+//    (a TEMPORARY password from the admin leads to "set your new password" first)
 // 3. Success  — greet the user, then open the dashboard
 // A saved token is re-checked with /api/auth/me before the login is skipped.
 // ==========================================
@@ -11,6 +12,7 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
     const STEPS = ['welcome', 'login', 'enter'];
     const $ = (id) => document.getElementById(id);
     let step = 'welcome';
+    let newPass = null; // { changeToken, username } while choosing a new password
 
     // --- Step state: drives the guide badge (CSS) and the progress list ---
     function setStep(next) {
@@ -168,7 +170,7 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
     }
 
     function hideLoginForm() {
-        if (step !== 'login' || $('login-submit').disabled) return;
+        if (step !== 'login' || newPass || $('login-submit').disabled) return;
         setStep('welcome');
         clearAlert();
         setSubtitle('Sign in to continue');
@@ -225,6 +227,14 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
                 return;
             }
 
+            // Temporary password accepted: choose the real password before the dashboard opens
+            if (res.ok && data.mustChangePassword && data.changeToken) {
+                clearTimeout(timer);
+                setBusy(false);
+                showNewPasswordForm(data);
+                return;
+            }
+
             showAlert(data.message || 'Login failed. Please try again.');
             passInput.value = '';
             passInput.focus();
@@ -239,12 +249,104 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         setBusy(false);
     }
 
+    // --- Step 2b: temporary password -> new + confirm (same rules as the server) ---
+    function newPassRules() {
+        const pw = $('newpass-password').value;
+        const user = String((newPass && newPass.username) || '').toLowerCase();
+        return {
+            len: pw.length >= 8 && pw.length <= 72,
+            mix: /[A-Za-z]/.test(pw) && /\d/.test(pw),
+            space: pw.length > 0 && !/\s/.test(pw),
+            user: pw.length > 0 && (!user || !pw.toLowerCase().includes(user)),
+            match: pw.length > 0 && pw === $('newpass-confirm').value
+        };
+    }
+
+    function validateNewPass() {
+        const rules = newPassRules();
+        document.querySelectorAll('#np-rules li').forEach((li) => li.classList.toggle('ok', !!rules[li.dataset.rule]));
+        const ok = Object.values(rules).every(Boolean);
+        $('newpass-submit').disabled = !ok;
+        return ok;
+    }
+
+    function newPassError(message) {
+        const box = $('newpass-error');
+        box.textContent = message || '';
+        box.hidden = !message;
+    }
+
+    // Opens the pop-up over the login card
+    function showNewPasswordForm(data) {
+        newPass = { changeToken: data.changeToken, username: data.username || $('login-username').value.trim() };
+        $('newpass-user').textContent = newPass.username;
+        ['newpass-password', 'newpass-confirm'].forEach((id) => { $(id).value = ''; $(id).type = 'password'; });
+        newPassError('');
+        validateNewPass();
+        clearAlert();
+        const modal = $('newpass-modal');
+        modal.hidden = false;
+        void modal.offsetWidth;
+        modal.classList.add('is-open');
+        setTimeout(() => $('newpass-password').focus(), 120);
+    }
+
+    function closeNewPassword() {
+        const modal = $('newpass-modal');
+        modal.classList.remove('is-open');
+        setTimeout(() => { modal.hidden = true; }, 200);
+        ['newpass-password', 'newpass-confirm'].forEach((id) => { $(id).value = ''; });
+        newPass = null;
+    }
+
+    // Cancel / expired: back to the sign-in form (the temporary password must be typed again)
+    function backToLogin(message) {
+        closeNewPassword();
+        $('login-password').value = '';
+        if (message) setTimeout(() => showAlert(message), 220);
+        setTimeout(() => $('login-password').focus(), 240);
+    }
+
+    async function submitNewPassword(e) {
+        e.preventDefault();
+        if (!newPass || !validateNewPass()) return;
+        const btn = $('newpass-submit');
+        btn.disabled = true;
+        btn.innerHTML = '<span>Saving…</span> <i class="fa-solid fa-spinner fa-spin"></i>';
+        newPassError('');
+        try {
+            const res = await fetch(API_URL + '/auth/set-new-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ changeToken: newPass.changeToken, newPassword: $('newpass-password').value })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.token && data.user) {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('user', JSON.stringify(data.user));
+                closeNewPassword();
+                enterDashboard(data.user);
+                return;
+            }
+            if (['CHANGE_EXPIRED', 'TEMP_PASSWORD_EXPIRED', 'ACCOUNT_BLOCKED'].includes(data.code)) {
+                backToLogin(data.message);
+                return;
+            }
+            newPassError(data.message || 'Could not save the new password.');
+        } catch (err) {
+            newPassError('Cannot connect to the server. Please check your connection.');
+        } finally {
+            btn.innerHTML = '<span>Save &amp; Continue</span> <i class="fa-solid fa-arrow-right"></i>';
+            if (newPass) validateNewPass();
+        }
+    }
+
     // --- Step 3: success, then the dashboard ---
-    function enterDashboard(user) {
+    function enterDashboard(user, fromPanel) {
         setStep('success');
         $('success-name').textContent = user.username;
         setSubtitle('Signed in successfully');
-        swapPanel($('login-form'), $('step-success'));
+        swapPanel(fromPanel || $('login-form'), $('step-success'));
         setTimeout(() => window.location.replace('index.html'), 1600);
     }
 
@@ -273,12 +375,24 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         resetSlider = initSlider();
 
         $('login-form').addEventListener('submit', submitLogin);
+        $('newpass-form').addEventListener('submit', submitNewPassword);
+        $('newpass-cancel').addEventListener('click', () => backToLogin());
+        ['newpass-password', 'newpass-confirm'].forEach((id) => $(id).addEventListener('input', () => { newPassError(''); validateNewPass(); }));
+        document.querySelectorAll('.np-eye').forEach((btn) => btn.addEventListener('click', () => {
+            const input = $(btn.dataset.for);
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            btn.firstElementChild.className = show ? 'fa-regular fa-eye' : 'fa-regular fa-eye-slash';
+            input.focus();
+        }));
         $('login-back').addEventListener('click', hideLoginForm);
         $('auth-card').addEventListener('animationend', (e) => {
             if (e.animationName === 'cardShake') e.currentTarget.classList.remove('is-shaking');
         });
 
         document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && newPass) { backToLogin(); return; }
             if (e.key === 'Escape' && step === 'login') hideLoginForm();
         });
 

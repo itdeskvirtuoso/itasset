@@ -18,6 +18,9 @@ if (!getJwtSecret()) console.error('❌ JWT_SECRET is missing or shorter than 32
 
 // Middleware
 app.disable('x-powered-by');
+// One proxy in front (nginx on the Ubuntu server, Vercel's edge): req.ip is the real browser IP
+// for Login History. Locally there is no proxy and the socket address is used as before.
+app.set('trust proxy', 1);
 // "simple" parsing keeps every query value a plain string: ?status[$ne]=x can't become a Mongo operator
 app.set('query parser', 'simple');
 
@@ -32,6 +35,23 @@ app.use(cors({
   }
 }));
 app.use(express.json({ limit: '1mb' }));
+
+// SPEED / diagnosis: every API reply says how long the server itself took
+// (DevTools > Network > a request > Timing shows it as "app"). If "app" is small but the
+// request is slow, the time is lost on the network between the browser and the server;
+// if "app" is large, the server is waiting on MongoDB (see /api/health -> dbPingMs).
+app.use('/api', (req, res, next) => {
+  const started = process.hrtime.bigint();
+  const writeHead = res.writeHead;
+  res.writeHead = function (...args) {
+    if (!res.headersSent) {
+      const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      res.setHeader('Server-Timing', `app;dur=${ms.toFixed(1)}`);
+    }
+    return writeHead.apply(this, args);
+  };
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -75,13 +95,10 @@ function connectDB() {
   if (mongoose.connection.readyState === 1) return Promise.resolve();
   if (!dbPromise) {
     dbPromise = mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 8000 })
-      .then(async () => {
+      .then(() => {
         console.log('✅ Connected to MongoDB successfully');
-        try {
-          await seedDefaults();
-        } catch (err) {
-          console.error('Error seeding data:', err);
-        }
+        // In the background: requests don't wait for these checks after every (cold) start
+        seedDefaults().catch((err) => console.error('Error seeding data:', err));
       })
       .catch((err) => {
         dbPromise = null;
@@ -94,17 +111,37 @@ function connectDB() {
 if (MONGODB_URI) connectDB().catch((err) => console.error('❌ MongoDB connection error:', err.message));
 
 // Basic health check endpoint (also reports the database state, without any secrets)
+// dbPingMs = one round trip from this server to MongoDB Atlas. Every API request makes at
+// least 2 of them (sign-in check + the data), so above ~100 ms the app feels slow: host the
+// app in (or near) the same region as the Atlas cluster.
+const startedAt = Date.now();
 app.get('/api/health', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   let database = 'not-configured';
+  let dbPingMs = null;
+  let connectMs = null;
   if (MONGODB_URI) {
     try {
+      const t0 = Date.now();
       await connectDB();
+      connectMs = Date.now() - t0;
+      const t1 = process.hrtime.bigint();
+      await mongoose.connection.db.admin().ping();
+      dbPingMs = Math.round(Number(process.hrtime.bigint() - t1) / 1e5) / 10;
       database = 'connected';
     } catch (err) {
       database = 'unreachable';
     }
   }
-  res.json({ status: 'ok', message: 'IT Asset Manager API is running', database });
+  res.json({
+    status: 'ok',
+    message: 'IT Asset Manager API is running',
+    database,
+    dbPingMs,
+    connectMs,
+    serverUptimeSec: Math.round((Date.now() - startedAt) / 1000),
+    host: process.env.VERCEL ? `vercel ${process.env.VERCEL_REGION || ''}`.trim() : 'self-hosted'
+  });
 });
 
 // Every other API route needs the database: wait for it instead of letting queries hang,
@@ -128,23 +165,38 @@ const assetRoutes = require('./routes/assets');
 const roleRoutes = require('./routes/roles');
 const userRoutes = require('./routes/users');
 const profileRoutes = require('./routes/profile');
+const auditRoutes = require('./routes/audit');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/assets', assetRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/audit', auditRoutes);
 
 // Unknown API paths get a JSON 404 instead of the SPA's index.html
 app.use('/api', (req, res) => {
   res.status(404).json({ message: 'API route not found' });
 });
 
-// Serve frontend static files
-app.use(express.static(path.join(__dirname, '../frontend')));
+// Serve frontend static files.
+// SPEED: the browser keeps CSS / JS / images / fonts for 7 days instead of asking the server
+// again on every page load. index.html / auth.html are always re-checked, and they load CSS / JS
+// with ?v=NN, so a new deploy is picked up at once (bump ?v= when changing a CSS / JS file).
+const STATIC_MAX_AGE = 7 * 24 * 60 * 60; // seconds
+app.use(express.static(path.join(__dirname, '../frontend'), {
+  setHeaders(res, filePath) {
+    if (/\.html?$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else {
+      res.setHeader('Cache-Control', `public, max-age=${STATIC_MAX_AGE}`);
+    }
+  }
+}));
 
 // Catch-all route to serve index.html for SPA routing (for any non-API routes)
 app.get('*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, '../frontend/index.html'));
 });
 

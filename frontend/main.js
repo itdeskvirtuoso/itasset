@@ -67,8 +67,10 @@
             return response;
         }
         
-        // If it's a mutation (POST, PUT, DELETE), clear the cache
-        if (options.method && ['POST', 'PUT', 'DELETE'].includes(options.method.toUpperCase())) {
+        // If it's a mutation (POST, PUT, DELETE), clear the cache.
+        // The once-a-minute presence check-in changes no data, so it keeps the cache.
+        const presenceOnly = typeof url === 'string' && /\/auth\/(heartbeat|logout)$/.test(url);
+        if (!presenceOnly && options.method && ['POST', 'PUT', 'DELETE'].includes(options.method.toUpperCase())) {
             cache.clear();
         }
         
@@ -632,12 +634,124 @@ function renderSignedInUser(user) {
     if (chip) chip.title = user.employeeId ? `My profile · ${name} (${user.employeeId})` : `My profile · ${name}`;
 }
 
-// Logout User globally
+// Logout User globally. The server marks this session "Logged out" in Login History
+// (keepalive lets the request finish while the page changes).
+let loggingOut = false;
 function logoutUser() {
+    if (loggingOut) return;
+    loggingOut = true;
+    let token = null;
+    try { token = localStorage.getItem('token'); } catch (e) { /* storage blocked */ }
+    if (token && typeof API_URL !== 'undefined') {
+        try {
+            fetch(API_URL + '/auth/logout', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token } }).catch(() => { });
+        } catch (e) { /* page is leaving anyway */ }
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     window.location.href = 'auth.html';
 }
+
+// =======================================================
+// LIVE PRESENCE (Settings -> Login History)
+//  - Every minute, while this tab is visible and someone used it in the last 10 minutes,
+//    it checks in with the page being worked on -> "Online · Working on Reports".
+//  - No check-in for 3+ minutes (tab hidden / minimised / person away) -> "tab not active".
+//  - Tab or browser closed without Logout -> sendBeacon -> "Closed without logout".
+//  - A session the admin ended (temp password, block, delete) answers 401 -> signed out here.
+// Server: routes/auth.js /heartbeat, /tab-closed, /logout
+// =======================================================
+const PRESENCE_EVERY_MS = 60 * 1000;
+const PRESENCE_AWAY_MS = 10 * 60 * 1000;
+const presence = { lastSent: 0, lastInput: Date.now(), timer: null };
+
+function presencePage() {
+    const link = document.querySelector('.nav-links a[href="' + (location.hash || '#index') + '"] .nav-label');
+    const label = link ? link.textContent.trim() : (location.hash || '#index').replace('#', '');
+    const owner = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All' ? ' · ' + window.currentOwnershipFilter : '';
+    return (label || 'Dashboard') + owner;
+}
+
+function sendPresence(force) {
+    if (loggingOut || document.hidden || typeof API_URL === 'undefined') return;
+    if (Date.now() - presence.lastInput > PRESENCE_AWAY_MS) return; // away from the keyboard
+    if (!force && Date.now() - presence.lastSent < PRESENCE_EVERY_MS - 2000) return;
+    let token = null;
+    try { token = localStorage.getItem('token'); } catch (e) { return; }
+    if (!token) return;
+    presence.lastSent = Date.now();
+    fetch(API_URL + '/auth/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: presencePage() })
+    }).catch(() => { });
+}
+
+function startPresence() {
+    if (presence.timer) return;
+    const markInput = () => {
+        const wasAway = Date.now() - presence.lastInput > PRESENCE_AWAY_MS;
+        presence.lastInput = Date.now();
+        if (wasAway) sendPresence(true); // back at the desk -> Online again at once
+    };
+    ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach((ev) =>
+        document.addEventListener(ev, markInput, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { presence.lastInput = Date.now(); sendPresence(true); } });
+    window.addEventListener('hashchange', () => setTimeout(() => sendPresence(true), 50));
+    window.addEventListener('pagehide', () => {
+        if (loggingOut || !navigator.sendBeacon || typeof API_URL === 'undefined') return;
+        let token = null;
+        try { token = localStorage.getItem('token'); } catch (e) { return; }
+        if (token) navigator.sendBeacon(API_URL + '/auth/tab-closed', new Blob([JSON.stringify({ token })], { type: 'text/plain' }));
+    });
+    presence.timer = setInterval(() => sendPresence(false), PRESENCE_EVERY_MS);
+    sendPresence(true);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    let token = null;
+    try { token = localStorage.getItem('token'); } catch (e) { /* storage blocked */ }
+    if (token && !location.pathname.includes('auth.html')) startPresence();
+});
+
+// Logout button: ask first (a session that expires still signs out at once via logoutUser)
+function confirmLogout() {
+    const modal = document.getElementById('logout-modal');
+    if (!modal) return logoutUser();
+    let name = '';
+    try { name = (JSON.parse(localStorage.getItem('user')) || {}).username || ''; } catch (e) { /* ignore */ }
+    document.getElementById('lo-user').textContent = name || 'this account';
+    const yes = document.getElementById('lo-yes');
+    yes.disabled = false;
+    yes.innerHTML = '<i class="fa-solid fa-power-off"></i> Yes, Logout';
+    modal.hidden = false;
+    void modal.offsetWidth;
+    modal.classList.add('is-open');
+    setTimeout(() => document.getElementById('lo-cancel').focus(), 60);
+}
+
+function closeLogoutConfirm() {
+    const modal = document.getElementById('logout-modal');
+    if (!modal || modal.hidden) return;
+    modal.classList.remove('is-open');
+    setTimeout(() => { modal.hidden = true; }, 220);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('logout-modal');
+    if (!modal) return;
+    document.getElementById('lo-cancel').addEventListener('click', closeLogoutConfirm);
+    document.getElementById('lo-yes').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Logging out…';
+        modal.classList.add('is-leaving');
+        setTimeout(logoutUser, 450);
+    });
+    // Click outside the card or press Esc = Cancel
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeLogoutConfirm(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeLogoutConfirm(); });
+});
 
 
 /* --- app.js --- */
@@ -676,6 +790,7 @@ const DASHBOARD_REFRESH_MS = 30000;
 const dashboardCharts = {}; // name -> Chart instance
 let dashboardRequest = null; // { query, promise } — collapses duplicate loads
 let dashboardLiveStarted = false;
+let dashboardLastLoad = { query: null, at: 0 }; // last finished load, to skip an instant repeat
 
 // One palette for every chart, so a status keeps its colour everywhere
 const CHART_THEME = {
@@ -765,9 +880,13 @@ async function initDashboard({ silent = false } = {}) {
 
     const query = window.getOwnershipQuery();
     if (dashboardRequest && dashboardRequest.query === query) return dashboardRequest.promise;
+    // Page start asks twice (on load and again once the route is checked): the same numbers
+    // loaded a moment ago are still on screen, so don't ask the server again
+    if (!silent && dashboardLastLoad.query === query && Date.now() - dashboardLastLoad.at < 3000) return;
 
     const promise = loadDashboard(query, silent).finally(() => {
         if (dashboardRequest && dashboardRequest.promise === promise) dashboardRequest = null;
+        dashboardLastLoad = { query, at: Date.now() };
     });
     dashboardRequest = { query, promise };
     return promise;
@@ -777,12 +896,15 @@ async function initDashboard({ silent = false } = {}) {
 window.fetchDashboardStats = () => initDashboard({ silent: true });
 
 async function loadDashboard(query, silent) {
-    if (!silent) {
-        const loadingRow = '<tr><td colspan="6" style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin" style="margin-right:8px; color:var(--primary);"></i>Loading...</td></tr>';
-        ['recent-activities-body'].forEach((id) => {
-            const body = document.getElementById(id);
-            if (body) body.innerHTML = loadingRow;
-        });
+    // First load: a loading row. Later (tab switch, refresh): keep the rows, just dim them
+    const recentBody = document.getElementById('recent-activities-body');
+    let releaseRecent = null;
+    if (!silent && recentBody) {
+        if (dashboardLastLoad.at) {
+            releaseRecent = holdTableWhileLoading(recentBody);
+        } else {
+            recentBody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin" style="margin-right:8px; color:var(--primary);"></i>Loading...</td></tr>';
+        }
     }
 
     try {
@@ -800,9 +922,11 @@ async function loadDashboard(query, silent) {
             console.warn('Charts failed to render, possibly Chart.js is not loaded', chartErr);
         }
         renderRecentActivities(data.recentActivities || []);
+        if (releaseRecent) { releaseRecent(); releaseRecent = null; }
         setDashboardLiveStatus(true, data.generatedAt);
     } catch (error) {
         console.error('Backend connection error:', error);
+        if (releaseRecent) { releaseRecent(); releaseRecent = null; }
         setDashboardLiveStatus(false);
         if (silent) return; // keep the last good numbers when a background refresh fails
 
@@ -1320,9 +1444,11 @@ function renderRecentActivities(activities) {
     });
 }
 
-// Run on load
+// Run on load - only when the dashboard is the page being opened. Opening Reports or
+// Warranty directly used to load the full dashboard statistics too, for nothing.
 document.addEventListener('DOMContentLoaded', () => {
-    if (document.getElementById('kpi-total')) {
+    const hash = window.location.hash || '#index';
+    if (document.getElementById('kpi-total') && hash === '#index') {
         initDashboard();
     }
 });
@@ -1405,6 +1531,12 @@ function syncAddAssetRentalField() {
     const input = document.getElementById('rentalCharges');
     if (!ownership || !group) return;
     const isRental = ownership.value === 'Rental';
+    // Same date field, named for what it means: a rented asset comes IN, a VPEL asset is PURCHASED
+    const dateLabel = document.getElementById('purchaseDateLabel');
+    if (dateLabel) dateLabel.textContent = isRental ? 'In Date' : 'Purchase Date';
+    // ...and goes OUT again on its Out Date; only VPEL assets have a warranty
+    const endLabel = document.getElementById('warrantyEndDateLabel');
+    if (endLabel) endLabel.textContent = isRental ? 'Out Date' : 'Warranty End Date';
     group.hidden = !isRental;
     if (!isRental && input) input.value = '';
 }
@@ -1583,7 +1715,7 @@ function getDaysLeft(dateStr) {
 function renderTable(assets) {
     const tbody = document.getElementById('warranty-table-body');
     if (!assets.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-muted);">No assets found for this filter.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:var(--text-muted);">No assets found for this filter.</td></tr>';
         return;
     }
 
@@ -1593,22 +1725,27 @@ function renderTable(assets) {
             const expiry = new Date(asset.warrantyEndDate);
             const daysLeft = getDaysLeft(asset.warrantyEndDate);
 
+            // Rental assets: the date is their Out Date, not a warranty
+            const isRentalRow = /rent/i.test(asset.ownership || '');
             let badgeClass = 'valid';
-            let badgeText = 'Active';
-            if (status === 'expired') { badgeClass = 'expired'; badgeText = 'Expired'; }
-            if (status === 'expiring') { badgeClass = 'expiring'; badgeText = 'Expiring Soon'; }
-            if (status === 'no-date') { badgeClass = 'no-date'; badgeText = 'No Warranty Info'; }
+            let badgeText = isRentalRow ? 'Active Rental' : 'Active';
+            if (status === 'expired') { badgeClass = 'expired'; badgeText = isRentalRow ? 'Out Date Passed' : 'Expired'; }
+            if (status === 'expiring') { badgeClass = 'expiring'; badgeText = isRentalRow ? 'Out Soon' : 'Expiring Soon'; }
+            if (status === 'no-date') { badgeClass = 'no-date'; badgeText = isRentalRow ? 'No Out Date' : 'No Warranty Info'; }
 
             return '<tr data-status="' + status + '">' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><strong>' + escapeHtml(asset.assetTagNumber || 'N/A') + '</strong><br><small style="color:var(--text-muted);">' + escapeHtml(asset.serialNumber || '') + '</small></td>' +
                 '<td style="padding:16px;border-bottom:1px solid var(--border-soft);">' + escapeHtml(asset.deviceType || 'N/A') + (asset.make ? ' <span style="color:var(--text-muted);">(' + escapeHtml(asset.make) + ')</span>' : '') + '</td>' +
 
-                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><div style="display:flex; flex-direction:column; gap:4px;"><span>' + (expiry && !isNaN(expiry.getTime()) ? expiry.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-') + '</span><span style="font-size:0.75rem; color:var(--text-muted); font-weight:500; background:#f1f5f9; padding:2px 6px; border-radius:4px; width:fit-content;">' + daysLeft + '</span></div></td>' +
-                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><span class="warranty-badge ' + badgeClass + '">' + badgeText + '</span></td>' +
-                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><button class="vendor-btn" data-tag="' + escapeHtml(asset.assetTagNumber || '') + '" data-manager="' + escapeHtml(asset.vendorName || '') + '" data-user="' + escapeHtml(asset.assignedToName || '') + '" onclick="contactManager(this.dataset)"><i class="fa-solid fa-user-tie"></i> Contact Manager</button>' +
-                '<div style="margin-top:4px;font-size:.75rem;color:var(--text-muted);">' + (asset.vendorName ? escapeHtml(asset.vendorName) : 'Manager not set') + '</div></td></tr>';
+                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><div style="display:flex; flex-direction:column; gap:4px;">' +
+                // On the All tab every date says what it is
+                (window.currentOwnershipFilter === 'All' || !window.currentOwnershipFilter
+                    ? (isRentalRow ? '<span class="date-cap out">Out Date · Rental</span>' : '<span class="date-cap warranty">Warranty End Date · VPEL</span>')
+                    : '') +
+                '<span>' + (expiry && !isNaN(expiry.getTime()) ? expiry.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-') + '</span><span style="font-size:0.75rem; color:var(--text-muted); font-weight:500; background:#f1f5f9; padding:2px 6px; border-radius:4px; width:fit-content;">' + daysLeft + '</span></div></td>' +
+                '<td style="padding:16px;border-bottom:1px solid var(--border-soft);"><span class="warranty-badge ' + badgeClass + '">' + badgeText + '</span></td></tr>';
         } catch (err) {
-            return '<tr><td colspan="5" style="color:red; padding:10px;">Error rendering asset ' + escapeHtml(asset.assetTagNumber) + ': ' + escapeHtml(err.message) + '</td></tr>';
+            return '<tr><td colspan="4" style="color:red; padding:10px;">Error rendering asset ' + escapeHtml(asset.assetTagNumber) + ': ' + escapeHtml(err.message) + '</td></tr>';
         }
     }).join('');
 }
@@ -1729,9 +1866,65 @@ function renderListPager(id, tbody, state, noun, onGo) {
 
 // Warranty tracker: the KPI counts come from /assets/warranty-stats (counted by the database)
 // and the table shows one page at a time, so 1 lakh assets load as fast as 100.
-const warrantyState = { page: 1, total: 0, pages: 1, requestId: 0 };
+const warrantyState = { page: 1, total: 0, pages: 1, requestId: 0, loadedOnce: false };
+
+// STABLE LOADING: while new rows load, the rows on screen stay (dimmed) and the table keeps
+// its height, so the page never collapses to a spinner and jumps back to the top.
+function holdTableWhileLoading(tbody) {
+    const wrap = tbody.closest('.table-responsive') || tbody.closest('table');
+    if (wrap) wrap.style.minHeight = wrap.offsetHeight + 'px';
+    tbody.style.transition = 'opacity .15s ease';
+    tbody.style.opacity = '0.5';
+    tbody.setAttribute('aria-busy', 'true');
+    return () => {
+        if (wrap) wrap.style.minHeight = '';
+        tbody.style.opacity = '';
+        tbody.removeAttribute('aria-busy');
+    };
+}
+
+// Warranty section wording: on the Rental tab every date is an Out Date (when the rented asset
+// goes back); on All / VPEL it is the warranty. Same dates and filters, only the words change.
+const WARRANTY_WORDS = {
+    all: {
+        title: 'Warranty & AMC Management', tracker: 'Warranty & Out Date Tracker · VPEL + Rental', col: 'Warranty End / Out Date',
+        expiring: 'Expiring / Going Out in 30 Days', expired: 'Expired / Out Date Passed', valid: 'Active Warranty / Rental',
+        btnExpiring: 'Expiring / Out Soon', btnExpired: 'Expired / Out Passed', btnValid: 'Active'
+    },
+    warranty: {
+        title: 'Warranty & AMC Management', tracker: 'Asset Warranty Tracker · VPEL assets', col: 'Warranty End Date',
+        expiring: 'Expiring in 30 Days', expired: 'Warranty Expired', valid: 'Under Active Warranty',
+        btnExpiring: 'Expiring Soon', btnExpired: 'Expired', btnValid: 'Active'
+    },
+    rental: {
+        title: 'Rental Out Date Tracker', tracker: 'Rental Out Dates', col: 'Out Date',
+        expiring: 'Going Out in 30 Days', expired: 'Out Date Passed', valid: 'Active Rentals',
+        btnExpiring: 'Out Soon', btnExpired: 'Out Date Passed', btnValid: 'Active'
+    }
+};
+function applyWarrantyWording() {
+    const scope = window.currentOwnershipFilter;
+    const w = WARRANTY_WORDS[scope === 'Rental' ? 'rental' : scope === 'VPEL' ? 'warranty' : 'all'];
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('warranty-page-title', w.title);
+    set('warranty-tracker-title', w.tracker);
+    set('warranty-date-th', w.col);
+    set('kpi-expiring-label', w.expiring);
+    set('kpi-expired-label', w.expired);
+    set('kpi-valid-label', w.valid);
+    set('filter-expiring', w.btnExpiring);
+    set('filter-expired', w.btnExpired);
+    set('filter-valid', w.btnValid);
+}
+
+// All tab: VPEL warranties AND Rental out dates together, each date captioned with what it is.
+// VPEL tab: warranties only. Rental tab: out dates only.
+function warrantyScope() {
+    return {};
+}
 
 async function loadWarrantyData() {
+    applyWarrantyWording();
     warrantyState.page = 1;
     const statsPromise = loadWarrantyStats();
     await Promise.all([statsPromise, loadWarrantyPage()]);
@@ -1740,7 +1933,7 @@ async function loadWarrantyData() {
 async function loadWarrantyStats() {
     const ids = ['kpi-expiring', 'kpi-expired', 'kpi-valid', 'kpi-total-tracked'];
     try {
-        const response = await fetch(API_URL + '/assets/warranty-stats' + assetListQuery({}));
+        const response = await fetch(API_URL + '/assets/warranty-stats' + assetListQuery(warrantyScope()));
         if (!response.ok) throw new Error(await apiErrorMessage(response, 'Backend error'));
         const s = await response.json();
         document.getElementById('kpi-expiring').textContent = fmtListCount(s.expiring);
@@ -1757,14 +1950,19 @@ async function loadWarrantyPage() {
     const tbody = document.getElementById('warranty-table-body');
     if (!tbody) return;
     const requestId = ++warrantyState.requestId;
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading warranty data...</td></tr>';
+    // Spinner only the very first time; afterwards the current rows stay put while loading
+    const release = warrantyState.loadedOnce ? holdTableWhileLoading(tbody) : null;
+    if (!warrantyState.loadedOnce) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i><br><br>Loading warranty data...</td></tr>';
+    }
     try {
-        const params = { warranty: currentFilter === 'all' ? '' : currentFilter };
+        const params = Object.assign({ warranty: currentFilter === 'all' ? '' : currentFilter }, warrantyScope());
         const result = await fetchAssetPage(params, warrantyState.page);
         if (requestId !== warrantyState.requestId) return;
         Object.assign(warrantyState, { page: result.page, total: result.total, pages: result.pages });
         allAssets = result.items;
         renderTable(result.items);
+        warrantyState.loadedOnce = true;
         renderListPager('warranty-pager', tbody, warrantyState, 'assets', (page) => {
             warrantyState.page = page;
             loadWarrantyPage();
@@ -1774,8 +1972,10 @@ async function loadWarrantyPage() {
         console.error(err);
         showToast(err.message || 'Database loading failed. Is the backend running?', 'error');
         tbody.innerHTML =
-            '<tr><td colspan="5" style="text-align:center;padding:40px;color:#C0392B;"><i class="fa-solid fa-circle-exclamation"></i> Failed to load data. Is the backend running?</td></tr>';
+            '<tr><td colspan="4" style="text-align:center;padding:40px;color:#C0392B;"><i class="fa-solid fa-circle-exclamation"></i> Failed to load data. Is the backend running?</td></tr>';
         renderListPager('warranty-pager', tbody, { page: 1, pages: 1, total: 0 }, 'assets', null);
+    } finally {
+        if (release && requestId === warrantyState.requestId) release();
     }
 }
 
@@ -1812,6 +2012,8 @@ function syncReportsRentalUi() {
     if (wrap) wrap.hidden = !rental;
     if (!rental && input) input.value = '';
     if (th) th.hidden = !rental;
+    const validTh = document.getElementById('reports-valid-th');
+    if (validTh) validTh.textContent = rental ? 'Out Date' : 'Valid Date';
 }
 
 // Price typed in the Reports box -> "1500"; blank or not a price -> no price filter
@@ -2194,12 +2396,269 @@ var currentEditingRow = null;
 var rolesCache = {};
 
 function fetchSettingsData() {
+    setupSettingsTabs();
     fetchRoles();
 
-    // Creating logins is Super Admin only
+    // Creating logins is Super Admin only (styles.css makes [hidden] beat .primary-btn's display)
     const addLoginBtn = document.getElementById('add-login-btn');
     if (addLoginBtn) addLoginBtn.hidden = currentUserRole() !== 'Super Admin';
+
+    fetchLoginUsers();
 }
+
+// =======================================================
+// LOGIN USERS + PASSWORDS (no e-mail / OTP)
+//  - Super Admin: "Set Temporary Password" for any other user. The admin hands it over;
+//    at the next sign-in the user must choose a new password (auth.html), within 24 hours.
+//  - The user signs in with it and a pop-up asks for the new password (auth.html / auth.js).
+// Server: routes/users.js (/:id/temp-password), routes/auth.js (/set-new-password)
+// =======================================================
+function currentUserInfo() {
+    try { return JSON.parse(localStorage.getItem('user')) || {}; } catch (e) { return {}; }
+}
+
+// Same rules as the server (utils/security.js passwordProblem)
+function passwordRuleChecks(pw, confirm, username) {
+    const user = String(username || '').toLowerCase();
+    return {
+        len: pw.length >= 8 && pw.length <= 72,
+        mix: /[A-Za-z]/.test(pw) && /\d/.test(pw),
+        space: pw.length > 0 && !/\s/.test(pw),
+        user: pw.length > 0 && (!user || !pw.toLowerCase().includes(user)),
+        match: pw.length > 0 && pw === confirm
+    };
+}
+
+// Suggestion shown to the admin, e.g. VPEL-7K3Q-9XMD (no look-alike 0/O/1/I/L)
+function suggestTempPassword() {
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let core = '';
+    while (!/\d/.test(core) || !/[A-Z]/.test(core)) {
+        const bytes = new Uint32Array(8);
+        crypto.getRandomValues(bytes);
+        core = Array.from(bytes, b => chars[b % chars.length]).join('');
+    }
+    return 'VPEL-' + core.slice(0, 4) + '-' + core.slice(4);
+}
+
+function fmtWhen(d) {
+    const date = d ? new Date(d) : null;
+    return date && !isNaN(date) ? date.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+// "in 5 h 20 min" / "expired"
+function timeLeft(d) {
+    const ms = new Date(d).getTime() - Date.now();
+    if (!(ms > 0)) return 'expired';
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    return 'in ' + (h ? h + ' h ' : '') + m + ' min';
+}
+
+async function fetchLoginUsers() {
+    const tbody = document.getElementById('login-users-body');
+    if (!tbody) return;
+    const me = currentUserInfo();
+    // Passwords are managed by the Super Admin only: nobody else sees this card
+    const card = document.getElementById('login-users-card');
+    const isSuperAdmin = currentUserRole() === 'Super Admin';
+    if (card) card.hidden = !isSuperAdmin;
+    if (!isSuperAdmin) return;
+    let users;
+    try {
+        const res = await fetch(API_URL + '/users', { cache: 'no-store' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not load users.'));
+        users = await res.json();
+    } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" class="inventory-empty" style="color:#dc2626;">' + escapeHtml(err.message) + '</td></tr>';
+        return;
+    }
+    if (!users.length || !users[0]._id) {
+        tbody.innerHTML = '<tr><td colspan="5" class="inventory-empty">No users found. Sign out and in again if your account is missing.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = users.map(u => {
+        const self = String(u._id) === String(me.id);
+        const status = u.isBlocked
+            ? '<span class="status-badge lost">Blocked</span>'
+            : '<span class="status-badge in-use">Active</span>';
+        let pw = '—';
+        if (u.mustChangePassword) {
+            const left = timeLeft(u.tempPasswordExpiresAt);
+            pw = left === 'expired'
+                ? '<span class="pw-tag expired" title="Set a new temporary password">Temporary · expired</span>'
+                : '<span class="pw-tag temp" title="The user must choose a new password at the next sign-in">Temporary · expires ' + escapeHtml(left) + '</span>';
+        } else if (u.passwordChangedAt) {
+            pw = '<span class="pw-tag ok">Changed ' + escapeHtml(fmtWhen(u.passwordChangedAt)) + '</span>';
+        }
+        const action = self
+            ? '<button type="button" class="secondary-btn btn-sm pw-own"><i class="fa-solid fa-key"></i> Set My Password</button>'
+            : '<button type="button" class="secondary-btn btn-sm pw-temp" data-id="' + escapeHtml(u._id) + '" data-name="' + escapeHtml(u.username) +
+              '"><i class="fa-solid fa-user-lock"></i> Set Temporary Password</button>';
+        return '<tr>' +
+            '<td><strong>' + escapeHtml(u.username) + '</strong>' + (self ? ' <span class="you-tag">You</span>' : '') + '</td>' +
+            '<td>' + escapeHtml(u.role || '') + '</td>' +
+            '<td>' + status + '</td>' +
+            '<td>' + pw + '</td>' +
+            '<td class="actions-col">' + action + '</td>' +
+            '</tr>';
+    }).join('');
+    tbody.querySelectorAll('.pw-temp').forEach(b => b.addEventListener('click', () => openTempPassword(b.dataset.id, b.dataset.name)));
+    tbody.querySelectorAll('.pw-own').forEach(b => b.addEventListener('click', openOwnPassword));
+}
+
+function pwEl(id) { return document.getElementById(id); }
+function pwError(id, message) { const el = pwEl(id); if (el) { el.textContent = message || ''; el.hidden = !message; } }
+function openPwModal(id) {
+    const modal = pwEl(id);
+    modal.style.display = 'flex';
+    void modal.offsetWidth;
+    modal.style.opacity = '1';
+    modal.querySelector('.modal-content').style.transform = 'scale(1)';
+}
+function closePwModal(id) {
+    const modal = pwEl(id);
+    if (!modal) return;
+    modal.style.opacity = '0';
+    modal.querySelector('.modal-content').style.transform = 'scale(0.95)';
+    setTimeout(() => { modal.style.display = 'none'; }, 250);
+    modal.querySelectorAll('input').forEach(i => { i.value = ''; if (i.dataset.pw) i.type = 'password'; });
+}
+
+// ---------- Super Admin: temporary password ----------
+const tpState = { userId: null, username: '', busy: false };
+
+window.openTempPassword = function (userId, username) {
+    Object.assign(tpState, { userId, username: username || '', busy: false });
+    pwEl('tp-username').textContent = username || '';
+    pwEl('tp-form').hidden = false;
+    pwEl('tp-done').hidden = true;
+    pwEl('tp-password').value = suggestTempPassword();
+    pwError('tp-error', '');
+    openPwModal('temp-password-modal');
+    setTimeout(() => pwEl('tp-password').select(), 60);
+};
+window.closeTempPassword = () => closePwModal('temp-password-modal');
+
+async function copyText(text, btn) {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (e) {
+        const t = document.createElement('textarea');
+        t.value = text; document.body.appendChild(t); t.select();
+        try { document.execCommand('copy'); } catch (e2) { /* ignore */ }
+        t.remove();
+    }
+    if (btn) {
+        const html = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied';
+        setTimeout(() => { btn.innerHTML = html; }, 1400);
+    }
+}
+
+async function submitTempPassword(e) {
+    e.preventDefault();
+    if (tpState.busy) return;
+    const password = pwEl('tp-password').value.trim();
+    const rules = passwordRuleChecks(password, password, tpState.username);
+    if (!(rules.len && rules.mix && rules.space && rules.user)) {
+        pwError('tp-error', 'Temporary password needs 8+ characters with a letter and a number, no spaces, and not the username.');
+        return;
+    }
+    tpState.busy = true;
+    const btn = pwEl('tp-submit');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Setting…';
+    pwError('tp-error', '');
+    try {
+        const res = await fetch(API_URL + '/users/' + encodeURIComponent(tpState.userId) + '/temp-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { pwError('tp-error', data.message || 'Could not set the temporary password.'); return; }
+        pwEl('tp-form').hidden = true;
+        pwEl('tp-done').hidden = false;
+        pwEl('tp-done-user').textContent = data.username || tpState.username;
+        pwEl('tp-done-password').textContent = data.tempPassword || password;
+        pwEl('tp-done-expiry').textContent = fmtWhen(data.expiresAt);
+        fetchLoginUsers();
+    } catch (err) {
+        pwError('tp-error', 'Cannot connect to the server.');
+    } finally {
+        tpState.busy = false;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-user-lock"></i> Set Temporary Password';
+    }
+}
+
+// ---------- Super Admin: own password (new + confirm) ----------
+function opValidate() {
+    const rules = passwordRuleChecks(pwEl('op-new').value, pwEl('op-confirm').value, currentUserInfo().username);
+    document.querySelectorAll('#op-rules li').forEach(li => li.classList.toggle('ok', !!rules[li.dataset.rule]));
+    const ok = Object.values(rules).every(Boolean);
+    pwEl('op-submit').disabled = !ok;
+    return ok;
+}
+
+function openOwnPassword() {
+    pwEl('op-username').textContent = currentUserInfo().username || '';
+    pwError('op-error', '');
+    openPwModal('own-password-modal');
+    opValidate();
+    setTimeout(() => pwEl('op-new').focus(), 60);
+}
+window.openOwnPassword = openOwnPassword;
+window.closeOwnPassword = () => closePwModal('own-password-modal');
+
+async function submitOwnPassword(e) {
+    e.preventDefault();
+    if (!opValidate()) return;
+    const btn = pwEl('op-submit');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving…';
+    pwError('op-error', '');
+    try {
+        const res = await fetch(API_URL + '/auth/set-own-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ newPassword: pwEl('op-new').value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { pwError('op-error', data.message || 'Could not change the password.'); return; }
+        // Fresh session for this browser (the old token stops working on the server)
+        if (data.token) localStorage.setItem('token', data.token);
+        closePwModal('own-password-modal');
+        showToast('Your password has been changed. Use it next time you sign in.', 'success');
+        fetchLoginUsers();
+    } catch (err) {
+        pwError('op-error', 'Cannot connect to the server.');
+    } finally {
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Password';
+        opValidate();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const tpForm = pwEl('tp-form');
+    if (!tpForm) return;
+    tpForm.addEventListener('submit', submitTempPassword);
+    pwEl('tp-regenerate').addEventListener('click', () => { pwEl('tp-password').value = suggestTempPassword(); pwError('tp-error', ''); });
+    pwEl('tp-copy').addEventListener('click', (e) => copyText(pwEl('tp-password').value, e.currentTarget));
+    pwEl('tp-done-copy').addEventListener('click', (e) => copyText(
+        'Username: ' + pwEl('tp-done-user').textContent + '\nTemporary password: ' + pwEl('tp-done-password').textContent +
+        '\nSign in and set your new password before ' + pwEl('tp-done-expiry').textContent + '.', e.currentTarget));
+    pwEl('tp-password').addEventListener('input', () => pwError('tp-error', ''));
+    pwEl('op-form').addEventListener('submit', submitOwnPassword);
+    ['op-new', 'op-confirm'].forEach(id => pwEl(id).addEventListener('input', () => { pwError('op-error', ''); opValidate(); }));
+    document.querySelectorAll('.op-eye').forEach(btn => btn.addEventListener('click', () => {
+        const input = pwEl(btn.dataset.for);
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.innerHTML = show ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    }));
+});
 
 // User Management Form Submission
 document.addEventListener('DOMContentLoaded', () => {
@@ -2246,7 +2705,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (response.ok) {
                     const created = (data.user && data.user.username) || username.toLowerCase();
-                    showToast(`User "${created}" created. They can now sign in with this username and password.`, 'success');
+                    showToast(`User "${created}" created. Give them this password - at the first sign-in they must set their own (within 7 days).`, 'success');
+                    if (typeof fetchLoginUsers === 'function') fetchLoginUsers();
                     closeUserManagementModal();
                     if (typeof fetchRoles === 'function') fetchRoles();
                 } else if (response.status === 401) {
@@ -2328,15 +2788,22 @@ window.editRole = function (roleName, trElement) {
                     ? `<button onclick="toggleUserBlock('${escapeHtml(u._id)}', false)" style="background:#10b981; color:white; border:none; padding:5px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer; transition:0.2s;"><i class="fa-solid fa-unlock"></i> Unblock</button>`
                     : `<button onclick="toggleUserBlock('${escapeHtml(u._id)}', true)" style="background:#ef4444; color:white; border:none; padding:5px 12px; border-radius:6px; font-size:0.8rem; font-weight:600; cursor:pointer; transition:0.2s;"><i class="fa-solid fa-ban"></i> Block</button>`;
 
+                // Per-user access: same as the role, or this user's own list
+                const accessTag = u.customAccess
+                    ? `<span class="access-tag custom" title="${escapeHtml((u.permissions || []).length)} permissions of their own">Custom access</span>`
+                    : '<span class="access-tag">Same as role</span>';
+                const accessBtnHtml = fixedRole ? '' :
+                    `<button type="button" class="access-btn" onclick="openUserAccess('${escapeHtml(u._id)}')"><i class="fa-solid fa-user-gear"></i> Access</button>`;
                 usersContainer.innerHTML += `
                     <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; background: ${isBlocked ? '#fff1f2' : '#fff'}; border: 1px solid ${isBlocked ? '#fecdd3' : '#e2e8f0'}; border-radius: 6px; transition: 0.2s;">
                         <div style="display: flex; align-items: center; gap: 10px; opacity: ${isBlocked ? '0.6' : '1'};">
                             <i class="fa-solid fa-user-circle" style="color: #94a3b8; font-size: 1.5rem;"></i>
                             <div>
-                                <div style="font-weight: 600; color: #334155; font-size: 0.95rem;">${escapeHtml(u.username || 'User')} ${isBlocked ? '<span style="color:#ef4444; font-size:0.75rem; margin-left:5px;"><i class="fa-solid fa-lock"></i> Blocked</span>' : ''}</div>
+                                <div style="font-weight: 600; color: #334155; font-size: 0.95rem;">${escapeHtml(u.username || 'User')} ${isBlocked ? '<span style="color:#ef4444; font-size:0.75rem; margin-left:5px;"><i class="fa-solid fa-lock"></i> Blocked</span>' : ''} ${fixedRole ? '' : accessTag}</div>
                             </div>
                         </div>
-                        <div>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            ${accessBtnHtml}
                             ${blockBtnHtml}
                         </div>
                     </div>
@@ -2355,6 +2822,89 @@ window.editRole = function (roleName, trElement) {
         if (content) content.style.transform = 'scale(1)';
     }
 }
+
+// ===== One user's own access (Settings > Roles > Edit > Access) =====
+const uaState = { user: null, roleName: '' };
+
+function uaSetMode(custom) {
+    document.getElementById('ua-mode-custom').checked = custom;
+    document.getElementById('ua-mode-role').checked = !custom;
+    document.querySelectorAll('.ua-perm').forEach(cb => {
+        cb.disabled = !custom || cb.value === 'index.html';
+    });
+    document.getElementById('ua-perms').classList.toggle('is-locked', !custom);
+    document.getElementById('ua-hint').textContent = custom
+        ? 'Only ' + (uaState.user ? uaState.user.username : 'this user') + ' gets these permissions. Dashboard is always allowed.'
+        : 'Showing the ' + uaState.roleName + ' role permissions (read-only here - edit them on the role).';
+}
+
+window.openUserAccess = function (userId) {
+    const users = (window.roleUsersCache && window.roleUsersCache[currentEditingRole]) || [];
+    const user = users.find(u => String(u._id) === String(userId));
+    if (!user) return;
+    uaState.user = user;
+    uaState.roleName = currentEditingRole;
+    document.getElementById('ua-username').textContent = user.username;
+    document.getElementById('ua-role').textContent = currentEditingRole;
+    document.getElementById('ua-role-name').textContent = currentEditingRole;
+    // Ticks start from the user's own list, or from the role when they have none yet
+    const rolePerms = rolesCache[currentEditingRole] || [];
+    const start = user.customAccess ? (user.permissions || []) : rolePerms;
+    document.querySelectorAll('.ua-perm').forEach(cb => {
+        cb.checked = cb.value === 'index.html' || start.includes('*') || start.includes(cb.value);
+    });
+    uaSetMode(!!user.customAccess);
+    const modal = document.getElementById('user-access-modal');
+    modal.style.display = 'flex';
+    void modal.offsetWidth;
+    modal.style.opacity = '1';
+    modal.querySelector('.modal-content').style.transform = 'scale(1)';
+};
+
+window.closeUserAccess = function () {
+    const modal = document.getElementById('user-access-modal');
+    if (!modal) return;
+    modal.style.opacity = '0';
+    modal.querySelector('.modal-content').style.transform = 'scale(0.95)';
+    setTimeout(() => { modal.style.display = 'none'; }, 250);
+};
+
+window.saveUserAccess = async function () {
+    if (!uaState.user) return;
+    const custom = document.getElementById('ua-mode-custom').checked;
+    const permissions = Array.from(document.querySelectorAll('.ua-perm')).filter(cb => cb.checked).map(cb => cb.value);
+    const btn = document.getElementById('ua-save');
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/users/' + encodeURIComponent(uaState.user._id) + '/access', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(custom ? { customAccess: true, permissions } : { customAccess: false })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.message || 'Could not save the access.', 'error'); return; }
+        // Keep the open role pop-up in step without reloading it
+        uaState.user.customAccess = data.customAccess;
+        uaState.user.permissions = data.permissions;
+        showToast(custom
+            ? `Custom access saved for "${uaState.user.username}". It applies from their next page load.`
+            : `"${uaState.user.username}" now uses the ${uaState.roleName} role permissions.`, 'success');
+        closeUserAccess();
+        editRole(uaState.roleName, currentEditingRow);
+        fetchRoles();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    ['ua-mode-role', 'ua-mode-custom'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', () => uaSetMode(document.getElementById('ua-mode-custom').checked));
+    });
+});
 
 window.cancelRoleEdit = function () {
     const modal = document.getElementById('role-edit-modal');
@@ -2542,7 +3092,7 @@ function renderKpiHead() {
     const rental = kpiIsRental();
     const cols = ['Asset Tag', isSoftware ? 'Software License Key' : 'Serial/Key']
         .concat(isSoftware ? [] : ['Device Type'])
-        .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Employee Name', 'Emp ID', 'Manager Name'])
+        .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', rental ? 'Out Date' : 'Valid Date', 'Remark', 'Status', 'Employee Name', 'Emp ID', 'Manager Name'])
         .concat(rental ? ['Rental Charges'] : [])
         .concat(['Actions']);
     const sortIcon = kpiState.sort === 'rentalCharges' ? 'fa-arrow-up-short-wide'
@@ -2980,6 +3530,9 @@ function syncEditRentalField() {
     const ownership = document.getElementById('edit-ownership');
     const group = document.getElementById('edit-rentalChargesGroup');
     if (ownership && group) group.hidden = ownership.value !== 'Rental';
+    // Rental assets: the end date is the Out Date (when it goes back), not a warranty
+    const label = document.getElementById('edit-validDateLabel');
+    if (ownership && label) label.textContent = ownership.value === 'Rental' ? 'Out Date' : 'Valid Date';
 }
 document.addEventListener('DOMContentLoaded', () => {
     const ownership = document.getElementById('edit-ownership');
@@ -3279,6 +3832,52 @@ const xlBorder = (color) => ({
     right: { style: 'thin', color: { rgb: color } }
 });
 
+// ===================== EXPORT LIBRARIES, LOADED ON DEMAND =====================
+// SPEED: SheetJS (~1 MB each build) and jsPDF used to download with every page load even
+// though only an export needs them. Now the first Export Excel / Export PDF click loads them
+// once (the browser keeps them cached afterwards).
+const EXPORT_LIBS = {
+    // Styled fork first (keeps the yellow header / bold status); plain SheetJS if it is blocked
+    excel: [
+        ['https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'],
+        ['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js']
+    ],
+    pdf: [[
+        'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js'
+    ]]
+};
+const scriptLoads = {};
+function loadScriptOnce(src) {
+    if (!scriptLoads[src]) {
+        scriptLoads[src] = new Promise((resolve, reject) => {
+            const el = document.createElement('script');
+            el.src = src;
+            el.async = false; // jspdf-autotable must run after jsPDF
+            el.onload = resolve;
+            el.onerror = () => { delete scriptLoads[src]; el.remove(); reject(new Error('Could not load ' + src)); };
+            document.head.appendChild(el);
+        });
+    }
+    return scriptLoads[src];
+}
+const exportLibReady = {
+    excel: () => !!(window.XLSX && window.XLSX.utils),
+    pdf: () => !!(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API && window.jspdf.jsPDF.API.autoTable)
+};
+async function loadExportLibrary(kind) {
+    if (exportLibReady[kind]()) return true;
+    for (const group of EXPORT_LIBS[kind]) {
+        try {
+            for (const src of group) await loadScriptOnce(src);
+            if (exportLibReady[kind]()) return true;
+        } catch (err) {
+            console.warn(err.message);
+        }
+    }
+    return exportLibReady[kind]();
+}
+
 // Writes a real .xlsx through SheetJS (xlsx-js-style carries the cell styling).
 // If the library was blocked (offline, ad blocker) or the write fails for any
 // reason, the same rows still go out as a CSV rather than failing silently.
@@ -3416,7 +4015,8 @@ async function exportFromServer(params, prefix, emptyMessage) {
     exportInProgress = true;
     try {
         showToast('Preparing Excel export…', 'info');
-        const rows = await fetchAssetsForExport(params);
+        // The rows and (first time only) the Excel library download at the same time
+        const [rows] = await Promise.all([fetchAssetsForExport(params), loadExportLibrary('excel')]);
         if (!rows.length) {
             showToast(emptyMessage, 'warning');
             return false;
@@ -3463,14 +4063,16 @@ window.exportKpiData = function () {
 const PDF_MAX_ROWS = 3000;
 
 window.exportReportsToPDF = async function () {
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-        if (window.showToast) window.showToast('PDF Library not loaded yet. Please wait a moment.', 'error');
-        return;
-    }
     let data;
     try {
         showToast('Preparing PDF…', 'info');
-        data = await fetchAssetsForExport(reportsFilterParams());
+        // PDF library + the rows, fetched at the same time
+        const [pdfReady, rows] = await Promise.all([loadExportLibrary('pdf'), fetchAssetsForExport(reportsFilterParams())]);
+        if (!pdfReady) {
+            showToast('PDF library could not be loaded (check the internet connection). Use Export Excel instead.', 'error');
+            return;
+        }
+        data = rows;
     } catch (err) {
         console.error(err);
         showToast(err.message || 'Export failed. Could not read the asset list.', 'error');
@@ -3540,4 +4142,440 @@ function closeUserManagementModal() {
             document.getElementById('internal-register-form').reset();
         }, 300);
     }
+}
+
+// =======================================================
+// SETTINGS TABS: Access Control | Login History (N online) | Work History
+// History tabs are for the Super Admin (the server checks too: routes/audit.js).
+// =======================================================
+const auditUi = {
+    tab: 'access', wired: false, usersLoaded: false, timer: null,
+    logins: { page: 1, total: 0, pages: 1, requestId: 0, loadedOnce: false },
+    work: { page: 1, total: 0, pages: 1, requestId: 0, loadedOnce: false }
+};
+const AUDIT_REFRESH_MS = 30 * 1000;
+
+function setupSettingsTabs() {
+    const isSuper = currentUserRole() === 'Super Admin';
+    document.querySelectorAll('#settings-tabs [data-super]').forEach((b) => { b.hidden = !isSuper; });
+    const tabs = document.getElementById('settings-tabs');
+    if (tabs) tabs.hidden = !isSuper; // one tab alone is not worth a tab bar
+    if (!isSuper) { showSettingsTab('access'); return; }
+    if (!auditUi.wired) wireAuditUi();
+    showSettingsTab(auditUi.tab);
+    refreshOnlineBadge();
+    startAuditLive();
+}
+
+function showSettingsTab(tab) {
+    auditUi.tab = tab;
+    document.querySelectorAll('#settings-tabs .st-tab').forEach((b) => {
+        const on = b.dataset.tab === tab;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('#view-settings .st-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
+    if (tab === 'logins') { loadAuditUsers(); loadLoginStats(); loadLoginHistory(); }
+    if (tab === 'work') { loadAuditUsers(); loadWorkHistory(); }
+}
+
+function settingsOnScreen() {
+    const view = document.getElementById('view-settings');
+    return !document.hidden && !!view && view.style.display !== 'none' && currentUserRole() === 'Super Admin';
+}
+
+// Live: every 30 s while Settings is on screen (the badge on every tab, the open table too)
+function startAuditLive() {
+    if (auditUi.timer) return;
+    const tick = () => {
+        if (!settingsOnScreen()) return;
+        refreshOnlineBadge();
+        if (auditUi.tab === 'logins') { loadLoginStats(); loadLoginHistory({ silent: true }); }
+        if (auditUi.tab === 'work') loadWorkHistory({ silent: true });
+    };
+    auditUi.timer = setInterval(tick, AUDIT_REFRESH_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+}
+
+// ---------- shared helpers ----------
+const auditFmt = {
+    time(d) {
+        if (!d) return '—';
+        const x = new Date(d);
+        return x.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    },
+    day(d) {
+        if (!d) return '';
+        const x = new Date(d), now = new Date();
+        const y = new Date(now); y.setDate(now.getDate() - 1);
+        if (x.toDateString() === now.toDateString()) return 'Today';
+        if (x.toDateString() === y.toDateString()) return 'Yesterday';
+        return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    },
+    full(d) {
+        return d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : '';
+    },
+    ago(d) {
+        if (!d) return '';
+        const s = Math.max(Math.round((Date.now() - new Date(d).getTime()) / 1000), 0);
+        if (s < 45) return 'just now';
+        const m = Math.round(s / 60);
+        if (m < 60) return m + ' min ago';
+        const h = Math.floor(m / 60);
+        if (h < 24) return h + ' h ' + (m % 60) + ' min ago';
+        return Math.floor(h / 24) + ' d ago';
+    },
+    duration(ms) {
+        if (ms == null) return '—';
+        const m = Math.floor(ms / 60000);
+        if (m < 1) return '< 1 min';
+        const h = Math.floor(m / 60), d = Math.floor(h / 24);
+        if (d) return d + 'd ' + (h % 24) + 'h';
+        return h ? h + 'h ' + (m % 60) + 'm' : m + ' min';
+    }
+};
+
+// Local start / end of the chosen days, so "Today" means today in India, not in UTC
+function auditDateParams(fromId, toId, params) {
+    const from = document.getElementById(fromId).value;
+    const to = document.getElementById(toId).value;
+    if (from) params.set('from', new Date(from + 'T00:00:00').toISOString());
+    if (to) params.set('to', new Date(to + 'T23:59:59.999').toISOString());
+}
+
+function auditAvatar(name) {
+    const text = String(name || '?');
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    const hues = [221, 262, 172, 330, 24, 199, 142, 291];
+    const initials = text.replace(/[^A-Za-z0-9 ._-]/g, '').split(/[ ._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || text[0].toUpperCase();
+    return '<span class="lh-avatar" style="--h:' + hues[h % hues.length] + '">' + escapeHtml(initials.slice(0, 2)) + '</span>';
+}
+
+function auditUserCell(username, role) {
+    const pretty = String(username || 'Unknown').replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return '<div class="lh-user">' + auditAvatar(username) + '<div><div class="lh-name">' + escapeHtml(pretty) + '</div>' +
+        '<div class="lh-handle">@' + escapeHtml(username || '?') + (role ? ' · ' + escapeHtml(role) : '') + '</div></div></div>';
+}
+
+async function loadAuditUsers() {
+    if (auditUi.usersLoaded) return;
+    try {
+        const res = await fetch(API_URL + '/users', { cache: 'no-store' });
+        if (!res.ok) return;
+        const users = (await res.json()).filter((u) => u && u._id)
+            .sort((a, b) => String(a.username).localeCompare(String(b.username)));
+        ['lh-user', 'wh-user'].forEach((id) => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const keep = sel.value;
+            sel.innerHTML = '<option value="">All users</option>' + users.map((u) =>
+                '<option value="' + escapeHtml(u._id) + '">' + escapeHtml(u.username) + ' (' + escapeHtml(u.role) + ')</option>').join('');
+            sel.value = keep;
+        });
+        auditUi.usersLoaded = true;
+    } catch (e) { /* the filter just keeps "All users" */ }
+}
+
+function stampUpdated(id, at) {
+    const el = document.getElementById(id);
+    if (el) {
+        el.innerHTML = '<i class="fa-regular fa-clock"></i> Updated ' + escapeHtml(auditFmt.time(at || Date.now()));
+        el.title = auditFmt.full(at || Date.now());
+    }
+}
+
+function auditError(tbody, cols, err) {
+    tbody.innerHTML = '<tr><td colspan="' + cols + '" class="inventory-empty" style="color:#dc2626;"><i class="fa-solid fa-circle-exclamation"></i> ' +
+        escapeHtml(err.message || 'Could not load.') + '</td></tr>';
+}
+
+// ---------- Login History ----------
+const LOGIN_STATUS = {
+    online: { label: 'Online', cls: 'online' },
+    idle: { label: 'Signed in · tab not active', cls: 'idle' },
+    closed: { label: 'Closed without logout', cls: 'closed' },
+    logged_out: { label: 'Logged out', cls: 'out' },
+    ended: { label: 'Signed out', cls: 'ended' },
+    expired: { label: 'Session expired', cls: 'expired' },
+    failed: { label: 'Failed sign-in', cls: 'failed' }
+};
+const END_REASON = {
+    password_reset: 'Signed out: admin set a temporary password',
+    password_changed: 'Signed out: password changed on another sign-in',
+    blocked: 'Signed out: account blocked by admin',
+    deleted: 'Signed out: login removed by admin'
+};
+const FAIL_REASON = {
+    wrong_password: 'Wrong password', unknown_user: 'No such username', blocked: 'Blocked account tried to sign in',
+    temp_expired: 'Temporary password expired'
+};
+
+function loginDetails(r) {
+    switch (r.status) {
+        case 'online': return '<i class="fa-solid fa-laptop-code"></i> Working on <strong>' + escapeHtml(r.lastPage || 'Dashboard') + '</strong>';
+        case 'idle': {
+            const mins = Math.max(Math.floor((Date.now() - new Date(r.lastSeenAt).getTime()) / 60000), 3);
+            return '<i class="fa-regular fa-eye-slash"></i> No open tab has checked in for ' + escapeHtml(auditFmt.duration(mins * 60000).replace('< 1 min', '3+ min')) +
+                (r.lastPage ? '<div class="lh-muted">Last on ' + escapeHtml(r.lastPage) + '</div>' : '');
+        }
+        case 'closed': return '<i class="fa-solid fa-window-close"></i> Browser/tab closed without Logout' + (r.lastPage ? '<div class="lh-muted">Last on ' + escapeHtml(r.lastPage) + '</div>' : '');
+        case 'logged_out': return '<i class="fa-solid fa-right-from-bracket"></i> Signed out with the Logout button';
+        case 'ended': return '<i class="fa-solid fa-user-lock"></i> ' + escapeHtml(END_REASON[r.endReason] || 'Signed out by the system');
+        case 'expired': return '<i class="fa-regular fa-hourglass"></i> 24-hour sign-in ran out without Logout';
+        case 'failed': return '<i class="fa-solid fa-circle-xmark"></i> ' + escapeHtml(FAIL_REASON[r.failReason] || r.failReason || 'Sign-in refused');
+        default: return '';
+    }
+}
+
+function loginEndCell(r) {
+    if (r.status === 'failed') return '<span class="lh-muted">—</span>';
+    if (r.status === 'online' || r.status === 'idle') {
+        return '<div class="lh-when">Last seen ' + escapeHtml(auditFmt.ago(r.lastSeenAt)) + '</div><div class="lh-muted">' + escapeHtml(auditFmt.time(r.lastSeenAt)) + ' · still signed in</div>';
+    }
+    const end = r.endAt || r.lastSeenAt;
+    return '<div class="lh-when">' + escapeHtml(auditFmt.time(end)) + '</div><div class="lh-muted">' + escapeHtml(auditFmt.day(end)) + '</div>';
+}
+
+function loginRow(r) {
+    const st = LOGIN_STATUS[r.status] || { label: r.status, cls: 'out' };
+    const live = r.status === 'online';
+    return '<tr class="lh-row is-' + st.cls + '">' +
+        '<td>' + auditUserCell(r.username, r.role) + '</td>' +
+        '<td><span class="lh-badge is-' + st.cls + '">' + (live ? '<span class="live-dot"></span>' : '') + escapeHtml(st.label) + '</span></td>' +
+        '<td title="' + escapeHtml(auditFmt.full(r.loginAt)) + '"><div class="lh-when">' + escapeHtml(auditFmt.time(r.loginAt)) + '</div><div class="lh-muted">' + escapeHtml(auditFmt.day(r.loginAt)) + '</div></td>' +
+        '<td>' + loginEndCell(r) + '</td>' +
+        '<td>' + (r.durationMs == null ? '<span class="lh-muted">—</span>' : '<span class="lh-dur' + (live ? ' is-live' : '') + '">' + escapeHtml(auditFmt.duration(r.durationMs)) + (live ? ' · ongoing' : '') + '</span>') + '</td>' +
+        '<td><div class="lh-device"><i class="fa-solid ' + (/Android|iPhone|iPad/i.test(r.device || '') ? 'fa-mobile-screen' : 'fa-display') + '"></i> ' + escapeHtml(r.device || 'Unknown device') + '</div>' +
+        '<div class="lh-ip">' + escapeHtml(r.ip || '—') + '</div></td>' +
+        '<td class="lh-details">' + loginDetails(r) + '</td>' +
+        '</tr>';
+}
+
+function loginParams(page, limit) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    const q = document.getElementById('lh-q').value.trim();
+    const user = document.getElementById('lh-user').value;
+    const status = document.getElementById('lh-status').value;
+    if (q) params.set('q', q);
+    if (user) params.set('user', user);
+    if (status) params.set('status', status);
+    auditDateParams('lh-from', 'lh-to', params);
+    return params;
+}
+
+async function loadLoginStats() {
+    const since = new Date(); since.setHours(0, 0, 0, 0);
+    try {
+        const res = await fetch(API_URL + '/audit/logins/stats?since=' + encodeURIComponent(since.toISOString()), { cache: 'no-store' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not load.'));
+        const s = await res.json();
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = fmtListCount(v); };
+        set('lh-stat-online', s.onlineUsers);
+        set('lh-stat-signins', s.signInsToday);
+        set('lh-stat-users', s.usersToday);
+        set('lh-stat-failed', s.failedToday);
+        document.querySelector('.lh-stat.is-failed').classList.toggle('has-alert', s.failedToday > 0);
+        paintOnlineBadge(s.onlineUsers);
+    } catch (e) { /* cards keep the last numbers */ }
+}
+
+function paintOnlineBadge(n) {
+    const badge = document.getElementById('st-online-badge');
+    if (!badge) return;
+    badge.querySelector('b').textContent = fmtListCount(n);
+    badge.classList.toggle('is-zero', !n);
+}
+
+async function refreshOnlineBadge() {
+    if (auditUi.tab === 'logins') return; // loadLoginStats paints it
+    const since = new Date(); since.setHours(0, 0, 0, 0);
+    try {
+        const res = await fetch(API_URL + '/audit/logins/stats?since=' + encodeURIComponent(since.toISOString()), { cache: 'no-store' });
+        if (res.ok) paintOnlineBadge((await res.json()).onlineUsers);
+    } catch (e) { /* ignore */ }
+}
+
+async function loadLoginHistory(opts = {}) {
+    const tbody = document.getElementById('lh-body');
+    if (!tbody) return;
+    const state = auditUi.logins;
+    const requestId = ++state.requestId;
+    const release = state.loadedOnce ? holdTableWhileLoading(tbody) : null;
+    if (opts.silent && release) { tbody.style.opacity = ''; } // live refresh: no dimming
+    try {
+        const res = await fetch(API_URL + '/audit/logins?' + loginParams(state.page, LIST_PAGE_SIZE), { cache: 'no-store' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not load login history.'));
+        const data = await res.json();
+        if (requestId !== state.requestId) return;
+        Object.assign(state, { total: data.total, pages: data.pages, page: data.page, loadedOnce: true });
+        tbody.innerHTML = data.items.length ? data.items.map(loginRow).join('')
+            : '<tr><td colspan="7" class="inventory-empty"><i class="fa-solid fa-user-clock"></i> No sign-ins match these filters.' +
+              '<div class="lh-muted" style="margin-top:6px;">Sessions are recorded from the first sign-in after this update.</div></td></tr>';
+        document.getElementById('lh-count').textContent = fmtListCount(data.total) + ' record' + (data.total === 1 ? '' : 's');
+        renderListPager('lh-pager', tbody, state, 'sign-ins', (p) => { state.page = p; loadLoginHistory(); });
+        stampUpdated('lh-updated', data.generatedAt);
+    } catch (err) {
+        if (requestId === state.requestId && !opts.silent) auditError(tbody, 7, err);
+    } finally {
+        if (release && requestId === state.requestId) release();
+    }
+}
+
+// ---------- Work History ----------
+const WORK_ACTION = {
+    'asset.create': { label: 'Added asset', icon: 'fa-plus', cls: 'add' },
+    'asset.update': { label: 'Edited asset', icon: 'fa-pen', cls: 'edit' },
+    'asset.delete': { label: 'Deleted asset', icon: 'fa-trash', cls: 'del' },
+    'asset.import': { label: 'Excel import', icon: 'fa-file-import', cls: 'io' },
+    'asset.export': { label: 'Export', icon: 'fa-file-export', cls: 'io' },
+    'user.create': { label: 'Login created', icon: 'fa-user-plus', cls: 'add' },
+    'user.temp_password': { label: 'Temp password', icon: 'fa-key', cls: 'warn' },
+    'user.password_set': { label: 'Password set', icon: 'fa-lock', cls: 'edit' },
+    'user.access': { label: 'Custom access', icon: 'fa-sliders', cls: 'edit' },
+    'user.block': { label: 'Blocked', icon: 'fa-ban', cls: 'del' },
+    'user.unblock': { label: 'Unblocked', icon: 'fa-unlock', cls: 'add' },
+    'user.delete': { label: 'Login removed', icon: 'fa-user-xmark', cls: 'del' },
+    'role.update': { label: 'Role permissions', icon: 'fa-user-shield', cls: 'warn' }
+};
+
+// "Status: In Stock → In Use | Rental Charges: — → 1500" becomes one line per field
+function workDetails(text) {
+    const parts = String(text || '').split(' | ').filter(Boolean);
+    if (!parts.length) return '<span class="lh-muted">—</span>';
+    return parts.map((p) => {
+        const m = p.match(/^([^:]{1,40}): (.*) → (.*)$/);
+        if (!m) return '<div>' + escapeHtml(p) + '</div>';
+        return '<div class="wh-change"><span class="wh-field">' + escapeHtml(m[1]) + '</span> <s>' + escapeHtml(m[2]) + '</s> <i class="fa-solid fa-arrow-right-long"></i> <b>' + escapeHtml(m[3]) + '</b></div>';
+    }).join('');
+}
+
+function workRow(r) {
+    const a = WORK_ACTION[r.action] || { label: r.action, icon: 'fa-circle-dot', cls: 'edit' };
+    return '<tr>' +
+        '<td title="' + escapeHtml(auditFmt.full(r.at)) + '"><div class="lh-when">' + escapeHtml(auditFmt.time(r.at)) + '</div><div class="lh-muted">' + escapeHtml(auditFmt.day(r.at)) + '</div></td>' +
+        '<td>' + auditUserCell(r.username, r.role) + '</td>' +
+        '<td><span class="wh-badge is-' + a.cls + '"><i class="fa-solid ' + a.icon + '"></i> ' + escapeHtml(a.label) + '</span></td>' +
+        '<td><strong>' + escapeHtml(r.target || '—') + '</strong></td>' +
+        '<td class="lh-details">' + workDetails(r.details) + '</td>' +
+        '<td><span class="lh-ip">' + escapeHtml(r.ip || '—') + '</span></td>' +
+        '</tr>';
+}
+
+function workParams(page, limit) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    const q = document.getElementById('wh-q').value.trim();
+    const user = document.getElementById('wh-user').value;
+    const action = document.getElementById('wh-action').value;
+    if (q) params.set('q', q);
+    if (user) params.set('user', user);
+    if (action) params.set('action', action);
+    auditDateParams('wh-from', 'wh-to', params);
+    return params;
+}
+
+async function loadWorkHistory(opts = {}) {
+    const tbody = document.getElementById('wh-body');
+    if (!tbody) return;
+    const state = auditUi.work;
+    const requestId = ++state.requestId;
+    const release = state.loadedOnce ? holdTableWhileLoading(tbody) : null;
+    if (opts.silent && release) { tbody.style.opacity = ''; }
+    try {
+        const res = await fetch(API_URL + '/audit/activity?' + workParams(state.page, LIST_PAGE_SIZE), { cache: 'no-store' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not load work history.'));
+        const data = await res.json();
+        if (requestId !== state.requestId) return;
+        Object.assign(state, { total: data.total, pages: data.pages, page: data.page, loadedOnce: true });
+        tbody.innerHTML = data.items.length ? data.items.map(workRow).join('')
+            : '<tr><td colspan="6" class="inventory-empty"><i class="fa-solid fa-clipboard-list"></i> No work matches these filters.' +
+              '<div class="lh-muted" style="margin-top:6px;">Work is recorded from this update onwards.</div></td></tr>';
+        document.getElementById('wh-count').textContent = fmtListCount(data.total) + ' entr' + (data.total === 1 ? 'y' : 'ies');
+        renderListPager('wh-pager', tbody, state, 'entries', (p) => { state.page = p; loadWorkHistory(); });
+        stampUpdated('wh-updated', data.generatedAt);
+    } catch (err) {
+        if (requestId === state.requestId && !opts.silent) auditError(tbody, 6, err);
+    } finally {
+        if (release && requestId === state.requestId) release();
+    }
+}
+
+// ---------- CSV export (whatever the filters show, up to 20,000 rows) ----------
+function csvCell(v) {
+    const text = String(v == null ? '' : v);
+    // A cell starting with = + - @ would run as a formula in Excel
+    const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+async function exportAuditCsv(kind, btn) {
+    const isLogin = kind === 'logins';
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Exporting…';
+    try {
+        const rows = [];
+        for (let page = 1; page <= 40; page++) {
+            const params = isLogin ? loginParams(page, 500) : workParams(page, 500);
+            const res = await fetch(API_URL + (isLogin ? '/audit/logins?' : '/audit/activity?') + params, { cache: 'no-store' });
+            if (!res.ok) throw new Error(await apiErrorMessage(res, 'Export failed.'));
+            const data = await res.json();
+            rows.push(...data.items);
+            if (page >= data.pages) break;
+        }
+        if (!rows.length) { showToast('Nothing to export for these filters.', 'error'); return; }
+        const plain = (html) => { const d = document.createElement('div'); d.innerHTML = html.replace(/<div/g, ' · <div'); return d.textContent.replace(/\s+/g, ' ').trim(); };
+        const header = isLogin
+            ? ['Username', 'Role', 'Status', 'Login', 'Logout / Last seen', 'Duration', 'Device', 'IP', 'Details']
+            : ['Time', 'Done by', 'Role', 'Action', 'Item', 'Details', 'IP'];
+        const lines = rows.map((r) => isLogin
+            ? [r.username, r.role, (LOGIN_STATUS[r.status] || {}).label || r.status, auditFmt.full(r.loginAt),
+                r.status === 'failed' ? '' : auditFmt.full(r.endAt || r.lastSeenAt), r.durationMs == null ? '' : auditFmt.duration(r.durationMs),
+                r.device, r.ip, plain(loginDetails(r))]
+            : [auditFmt.full(r.at), r.username, r.role, (WORK_ACTION[r.action] || {}).label || r.action, r.target, r.details, r.ip]);
+        const csv = '﻿' + [header, ...lines].map((l) => l.map(csvCell).join(',')).join('\r\n');
+        const stamp = new Date().toISOString().slice(0, 10);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = (isLogin ? 'login-history-' : 'work-history-') + stamp + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        showToast('Exported ' + fmtListCount(rows.length) + ' rows.');
+    } catch (err) {
+        showToast(err.message || 'Export failed.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+    }
+}
+
+function wireAuditUi() {
+    auditUi.wired = true;
+    document.getElementById('settings-tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('.st-tab');
+        if (b && !b.hidden && b.dataset.tab !== auditUi.tab) showSettingsTab(b.dataset.tab);
+    });
+    const wire = (prefix, state, load, extra) => {
+        const reload = () => { state.page = 1; load(); };
+        let t = null;
+        document.getElementById(prefix + '-q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(reload, 300); });
+        document.getElementById(prefix + '-q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; reload(); } });
+        [prefix + '-user', prefix + '-' + extra, prefix + '-from', prefix + '-to'].forEach((id) =>
+            document.getElementById(id).addEventListener('change', reload));
+        document.getElementById(prefix + '-clear').addEventListener('click', () => {
+            [prefix + '-q', prefix + '-user', prefix + '-' + extra, prefix + '-from', prefix + '-to'].forEach((id) => { document.getElementById(id).value = ''; });
+            reload();
+        });
+        document.getElementById(prefix + '-refresh').addEventListener('click', (e) => {
+            const icon = e.currentTarget.querySelector('i');
+            icon.classList.add('fa-spin');
+            setTimeout(() => icon.classList.remove('fa-spin'), 600);
+            if (prefix === 'lh') loadLoginStats();
+            load();
+        });
+        document.getElementById(prefix + '-export').addEventListener('click', (e) => exportAuditCsv(prefix === 'lh' ? 'logins' : 'work', e.currentTarget));
+    };
+    wire('lh', auditUi.logins, loadLoginHistory, 'status');
+    wire('wh', auditUi.work, loadWorkHistory, 'action');
 }

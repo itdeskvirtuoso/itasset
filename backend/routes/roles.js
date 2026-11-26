@@ -5,15 +5,12 @@ const User = require('../models/User');
 const auth = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/roleCheck');
 const { toStr, sendError } = require('../utils/security');
-
-// Every permission the Settings → Roles screen can grant
-const ASSIGNABLE_PERMISSIONS = [
-  'index.html', 'assets.html', 'edit_asset', 'delete_asset', 'allocations.html',
-  'returns.html', 'warranty.html', 'reports.html', 'settings.html'
-];
+const { ASSIGNABLE_PERMISSIONS, effectivePermissions } = require('../utils/permissions');
+const { logActivity } = require('../utils/audit');
 
 // @route   GET /api/roles
-// @desc    Super Admin: every role with its users. Others: only their own role's permissions.
+// @desc    Super Admin: every role with its users. Others: only their own permissions
+//          (their role's, or their Custom access), returned under their role name.
 // @access  Private
 router.get('/', auth, async (req, res) => {
   try {
@@ -22,19 +19,26 @@ router.get('/', auth, async (req, res) => {
     res.setHeader('Expires', '0');
 
     if (req.user.role !== 'Super Admin') {
-      const own = await Role.findOne({ name: req.user.role }).select('name permissions').lean();
-      return res.json(own ? [{ _id: own._id, name: own.name, permissions: own.permissions }] : []);
+      const own = await Role.findOne({ name: req.user.role }).select('name').lean();
+      if (!own) return res.json([]);
+      return res.json([{ _id: own._id, name: own.name, permissions: await effectivePermissions(req.user, Role), customAccess: req.user.customAccess }]);
     }
 
     const [roles, users] = await Promise.all([
       Role.find().lean(),
-      User.find({}, 'username role isBlocked').lean()
+      User.find({}, 'username role isBlocked customAccess permissions').lean()
     ]);
 
     res.json(roles.map((role) => {
       const assignedUsers = users
         .filter((u) => u.role === role.name)
-        .map((u) => ({ _id: u._id, username: u.username, isBlocked: !!u.isBlocked }));
+        .map((u) => ({
+          _id: u._id,
+          username: u.username,
+          isBlocked: !!u.isBlocked,
+          customAccess: !!u.customAccess,
+          permissions: u.permissions || []
+        }));
       return {
         _id: role._id,
         name: role.name,
@@ -68,8 +72,13 @@ router.put('/:name', auth, requireSuperAdmin, async (req, res) => {
       return res.status(404).json({ message: 'Role not found' });
     }
 
+    const before = role.permissions.slice();
     role.permissions = [...new Set(permissions)];
     await role.save();
+    const added = role.permissions.filter((p) => !before.includes(p));
+    const removed = before.filter((p) => !role.permissions.includes(p));
+    logActivity(req, 'role.update', role.name,
+      [added.length ? `Allowed: ${added.join(', ')}` : '', removed.length ? `Removed: ${removed.join(', ')}` : ''].filter(Boolean).join(' | ') || 'No change');
 
     res.json(role);
   } catch (err) {

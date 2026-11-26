@@ -11,6 +11,25 @@ const {
   ownershipFilter, buildAssetFilter, pageParams, categoryClause, warrantyClause, LIST_SORT, deviceTypeLabel,
   parseRentalCharges, rentalSortDirection
 } = require('../utils/assetQuery');
+const { logActivity } = require('../utils/audit');
+
+// Work History: "Status: In Stock -> In Use | Rental Charges: — -> 1500"
+const AUDIT_FIELDS = {
+  assetTagNumber: 'Asset Tag', serialNumber: 'Serial', deviceType: 'Device Type', make: 'Make', model: 'Model',
+  status: 'Status', assignedToName: 'Employee', employeeId: 'Emp ID', vendorName: 'Manager', ownership: 'Ownership',
+  rentalCharges: 'Rental Charges', purchaseDate: 'In/Purchase Date', warrantyEndDate: 'Out/Warranty Date', remark: 'Remark'
+};
+const auditValue = (v) => {
+  if (v === null || v === undefined || v === '') return '—';
+  if (v instanceof Date) return isNaN(v) ? '—' : v.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return String(v);
+};
+function assetChanges(before, after) {
+  return Object.keys(AUDIT_FIELDS)
+    .filter((k) => auditValue(before[k]) !== auditValue(after[k]))
+    .map((k) => `${AUDIT_FIELDS[k]}: ${auditValue(before[k])} → ${auditValue(after[k])}`)
+    .join(' | ');
+}
 
 router.use(auth);
 
@@ -203,8 +222,12 @@ function mapRowToAsset(row, sheetDeviceType) {
   const rentalCharges = parsedRental === undefined ? null : parsedRental;
 
   // Parse dates
-  const purchaseDate = parseExcelDate(findColumnValue(row, ['purchasedate', 'dateofpurchase', 'purchaseon', 'start', 'assigndate']), false);
-  let warrantyEndDate = parseExcelDate(findColumnValue(row, ['warrantyenddate', 'warrantyend', 'amcend', 'amcenddate', 'expire', 'expiry', 'renew', 'renewal', 'end', 'validdate', 'amcvalidupto', 'warrantyvalidupto', 'warrantyupto', 'amcupto', 'warranty']), true);
+  // "In Date" (Add Asset form label) is matched exactly only, so "Join Date" can't be taken for it
+  const purchaseDate = parseExcelDate(findColumnValue(row,
+    ['purchasedate', 'dateofpurchase', 'purchaseon', 'start', 'assigndate', 'indate', 'inwarddate'],
+    ['purchasedate', 'dateofpurchase', 'purchaseon', 'start', 'assigndate']), false);
+  // "Out Date" = when a rented asset goes back (same field as the warranty end date)
+  let warrantyEndDate = parseExcelDate(findColumnValue(row, ['warrantyenddate', 'warrantyend', 'amcend', 'amcenddate', 'expire', 'expiry', 'renew', 'renewal', 'end', 'validdate', 'outdate', 'amcvalidupto', 'warrantyvalidupto', 'warrantyupto', 'amcupto', 'warranty']), true);
 
   // Fallback for the Software sheet where dates are written in the Remark column
   if (!warrantyEndDate && remark) {
@@ -433,6 +456,8 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
       rentalUpdated += result.modifiedCount || 0;
     }
 
+    logActivity(req, 'asset.import', (req.file && req.file.originalname) || 'Excel file',
+      `${imported} imported, ${skipped} duplicates skipped, ${failed} failed` + (priced.size ? `, ${rentalUpdated} rental prices changed` : ''));
     res.json({
       message: `Import complete! ${imported} assets imported, ${skipped} duplicates skipped, ${failed} failed.` +
         (priced.size ? ` Rental Charges: ${priced.size} priced rows read, ${rentalUpdated} prices changed in the database.` : ''),
@@ -616,13 +641,19 @@ router.get('/export', async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     let first = true;
+    let count = 0;
     for await (const doc of cursor) {
       if (!started) { res.write('['); started = true; }
       const chunk = (first ? '' : ',') + JSON.stringify(doc);
       first = false;
+      count += 1;
       if (!res.write(chunk)) await new Promise((resolve) => res.once('drain', resolve));
     }
     res.end(started ? ']' : '[]');
+    // Work History: what was exported, with which filters
+    const used = ['ownership', 'category', 'status', 'device', 'warranty', 'day', 'month', 'year', 'q', 'rent']
+      .filter((k) => req.query[k]).map((k) => `${k}=${String(req.query[k]).slice(0, 40)}`);
+    logActivity(req, 'asset.export', `${count} assets`, used.length ? `Filters: ${used.join(', ')}` : 'Whole register');
   } catch (err) {
     if (!started) return sendError(res, err, 'assets/export');
     console.error('[assets/export]', err);
@@ -635,28 +666,47 @@ router.get('/dashboard-stats', async (req, res) => {
   try {
     const baseFilter = ownershipFilter(req.query.ownership);
 
-    const [totalAssets, inUse, inStock] = await Promise.all([
-      Asset.countDocuments(baseFilter),
-      Asset.countDocuments({ ...baseFilter, status: 'In Use' }),
-      Asset.countDocuments({ ...baseFilter, status: 'In Stock' })
-    ]);
-
-    // Counts for the ownership tabs. Always measured across the whole collection
-    // (not the selected scope) and split so that vpel + rental === total.
-    const [ownedTotal, rentalTotal] = await Promise.all([
-      Asset.countDocuments({}),
-      Asset.countDocuments({ ownership: 'Rental' })
-    ]);
-    const ownershipCounts = { total: ownedTotal, rental: rentalTotal, vpel: ownedTotal - rentalTotal };
-    // Rental Charges of every Rental asset in the selected scope (0 on the VPEL tab)
-    const rentalCharges = await rentalChargesSummary({ $and: [baseFilter, { ownership: 'Rental' }] });
+    // Live 6-month trend of assets added (current month + 5 before), bucketed by calendar
+    // year AND month. Months are built from day 1, so "31 Aug minus 6 months" can't overflow.
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const now = new Date();
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        key: `${month.getFullYear()}-${month.getMonth()}`,
+        label: `${monthNames[month.getMonth()]} ${String(month.getFullYear()).slice(-2)}`
+      });
+    }
+    const monthStarts = [];
+    for (let i = 5; i >= -1; i--) monthStarts.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
 
     // Aggregations for charts. Every bucket also carries its Rental count, so the dashboard
     // can show the VPEL + Rental split behind each number. The split uses exactly the same
     // rule as ownershipFilter() above - anything that is not 'Rental' is VPEL - so legacy
     // rows ('Owned', 'VIRTUOSO', blank) land in VPEL and vpel + rental always equals count.
     const rentalSum = { $sum: { $cond: [{ $eq: ['$ownership', 'Rental'] }, 1, 0] } };
-    const [deviceTypeGroups, statusGroups] = await Promise.all([
+
+    // SPEED: every query below is independent, so all of them go to MongoDB at the same time.
+    // They used to run in 6 waves one after another; on a server far from the database each
+    // wave costs a full network round trip, which is what made the deployed dashboard slow.
+    const [
+      totalAssets, inUse, inStock,
+      ownedTotal, rentalTotal,
+      rentalCharges,
+      deviceTypeGroups, statusGroups,
+      recentActivities,
+      addedCounts
+    ] = await Promise.all([
+      Asset.countDocuments(baseFilter),
+      Asset.countDocuments({ ...baseFilter, status: 'In Use' }),
+      Asset.countDocuments({ ...baseFilter, status: 'In Stock' }),
+      // Counts for the ownership tabs. Always measured across the whole collection
+      // (not the selected scope) and split so that vpel + rental === total.
+      Asset.countDocuments({}),
+      Asset.countDocuments({ ownership: 'Rental' }),
+      // Rental Charges of every Rental asset in the selected scope (0 on the VPEL tab)
+      rentalChargesSummary({ $and: [baseFilter, { ownership: 'Rental' }] }),
       // Case- and space-insensitive, so "Laptop", "LAPTOP" and " laptop" count as one type
       Asset.aggregate([
         { $match: baseFilter },
@@ -667,8 +717,14 @@ router.get('/dashboard-stats', async (req, res) => {
       Asset.aggregate([
         { $match: baseFilter },
         { $group: { _id: '$status', count: { $sum: 1 }, rental: rentalSum } }
-      ])
+      ]),
+      Asset.find(baseFilter).sort({ updatedAt: -1 }).limit(5)
+        .select('assetTagNumber deviceType status updatedAt').lean(),
+      // One count per month (uses the createdAt index) instead of loading every new asset
+      Promise.all(months.map((m, i) =>
+        Asset.countDocuments({ ...baseFilter, createdAt: { $gte: monthStarts[i], $lt: monthStarts[i + 1] } })))
     ]);
+    const ownershipCounts = { total: ownedTotal, rental: rentalTotal, vpel: ownedTotal - rentalTotal };
 
     // Display name: keep a mixed-case spelling if one exists ("Laptop"), short codes upper-case
     // ("UPS"), otherwise title-case ("MONITOR" -> "Monitor"). Blank / NA types become "Unspecified".
@@ -715,28 +771,6 @@ router.get('/dashboard-stats', async (req, res) => {
     };
     const inUseRental = Math.min(rentalForStatus('In Use'), inUse);
     const inStockRental = Math.min(rentalForStatus('In Stock'), inStock);
-
-    const recentActivities = await Asset.find(baseFilter).sort({ updatedAt: -1 }).limit(5)
-      .select('assetTagNumber deviceType status updatedAt').lean();
-
-    // Live 6-month trend of assets added (current month + 5 before), bucketed by calendar
-    // year AND month. Months are built from day 1, so "31 Aug minus 6 months" can't overflow.
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const now = new Date();
-    const months = [];
-    for (let i = 5; i >= 0; i--) {
-      const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      months.push({
-        key: `${month.getFullYear()}-${month.getMonth()}`,
-        label: `${monthNames[month.getMonth()]} ${String(month.getFullYear()).slice(-2)}`
-      });
-    }
-    // One count per month (uses the createdAt index) instead of loading every new asset -
-    // a 1-lakh-row import in one month would otherwise pull 1 lakh documents per refresh.
-    const monthStarts = [];
-    for (let i = 5; i >= -1; i--) monthStarts.push(new Date(now.getFullYear(), now.getMonth() - i, 1));
-    const addedCounts = await Promise.all(months.map((m, i) =>
-      Asset.countDocuments({ ...baseFilter, createdAt: { $gte: monthStarts[i], $lt: monthStarts[i + 1] } })));
 
     const trendData = {
       labels: months.map((m) => m.label),
@@ -786,6 +820,9 @@ router.get('/:id', async (req, res) => {
 router.post('/', checkPermission('assets.html'), async (req, res) => {
   try {
     const newAsset = await Asset.create(assetBody(req.body));
+    logActivity(req, 'asset.create', newAsset.assetTagNumber,
+      [newAsset.deviceType, newAsset.make, newAsset.ownership, newAsset.status,
+        newAsset.rentalCharges != null ? `Rental ₹${newAsset.rentalCharges}` : ''].filter(Boolean).join(' · '));
     res.status(201).json(newAsset);
   } catch (err) {
     sendAssetError(res, err, 'assets/create');
@@ -799,17 +836,20 @@ router.put('/:id', checkPermission('edit_asset'), async (req, res) => {
     const data = assetBody(req.body);
     // A charge sent on its own (the Rental pop-up's price box) may only land on a Rental asset
     const chargeOnly = data.rentalCharges != null && !Object.prototype.hasOwnProperty.call(data, 'ownership');
-    const updatedAsset = await Asset.findOneAndUpdate(
+    const before = await Asset.findOneAndUpdate(
       chargeOnly ? { _id: req.params.id, ownership: 'Rental' } : { _id: req.params.id },
       { $set: data },
-      { new: true, runValidators: true }
-    );
+      { new: false, runValidators: true }
+    ).lean();
+    const updatedAsset = before ? await Asset.findById(req.params.id) : null;
     if (!updatedAsset) {
       if (chargeOnly && await Asset.exists({ _id: req.params.id })) {
         return res.status(400).json({ message: 'Rental Charges can only be set on a Rental asset. Change its Ownership to Rental first.' });
       }
       return res.status(404).json({ message: 'Asset not found' });
     }
+    const changes = assetChanges(before, updatedAsset.toObject());
+    if (changes) logActivity(req, 'asset.update', updatedAsset.assetTagNumber, changes);
     res.json(updatedAsset);
   } catch (err) {
     sendAssetError(res, err, 'assets/update');
@@ -822,6 +862,8 @@ router.delete('/:id', checkPermission('delete_asset'), async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid asset id.' });
     const asset = await Asset.findByIdAndDelete(req.params.id);
     if (!asset) return res.status(404).json({ message: 'Asset not found' });
+    logActivity(req, 'asset.delete', asset.assetTagNumber,
+      [asset.deviceType, asset.make, asset.ownership, asset.assignedToName ? `was with ${asset.assignedToName}` : ''].filter(Boolean).join(' · '));
     res.json({ message: 'Asset deleted' });
   } catch (err) {
     sendError(res, err, 'assets/delete');

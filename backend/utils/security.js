@@ -43,4 +43,26 @@ function sendError(res, err, context) {
   return res.status(500).json({ message: 'Something went wrong on the server. Please try again.' });
 }
 
-module.exports = { getJwtSecret, toStr, pick, sendError };
+// Password rules for every new password a user chooses (same checks run in the browser)
+function passwordProblem(password, username) {
+  if (typeof password !== 'string' || !password) return 'Enter a new password.';
+  if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (password.length > 72) return 'Password must be at most 72 characters.';
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
+  if (/\s/.test(password)) return 'Password must not contain spaces.';
+  if (username && password.toLowerCase().includes(String(username).toLowerCase())) return 'Password must not contain the username.';
+  return null;
+}
+
+// Temporary password an admin hands to a user, e.g. "VPEL-7K3Q-9XMD".
+// Letters/digits that look alike (0/O, 1/I/L) are left out so it can be read out on a call.
+function generateTempPassword() {
+  const crypto = require('crypto');
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const pick = (n) => Array.from({ length: n }, () => chars[crypto.randomInt(chars.length)]).join('');
+  let core;
+  do { core = pick(8); } while (!/\d/.test(core) || !/[A-Z]/.test(core));
+  return `VPEL-${core.slice(0, 4)}-${core.slice(4)}`;
+}
+
+module.exports = { getJwtSecret, toStr, pick, sendError, passwordProblem, generateTempPassword };

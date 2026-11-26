@@ -16,6 +16,16 @@
       "dest": "/backend/server.js"
     },
     {
+      "src": "/(.*\\.(?:css|js|png|jpg|jpeg|webp|svg|ico|mp3|woff2?))",
+      "headers": { "cache-control": "public, max-age=604800" },
+      "continue": true
+    },
+    {
+      "src": "/(.*\\.html)?",
+      "headers": { "cache-control": "no-cache" },
+      "continue": true
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/$1"
     }

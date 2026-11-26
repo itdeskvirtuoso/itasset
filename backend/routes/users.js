@@ -4,7 +4,18 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/roleCheck');
-const { sendError } = require('../utils/security');
+const bcrypt = require('bcryptjs');
+const { sendError, passwordProblem, generateTempPassword } = require('../utils/security');
+const { cleanPermissions } = require('../utils/permissions');
+const { endSessions, logActivity } = require('../utils/audit');
+const PERMISSION_NAMES = {
+  'index.html': 'Dashboard', 'assets.html': 'Asset Master (Add)', edit_asset: 'Edit Asset', delete_asset: 'Delete Asset',
+  'warranty.html': 'Warranty Mgmt', 'reports.html': 'Reports', 'settings.html': 'Settings',
+  'allocations.html': 'Allocations', 'returns.html': 'Returns'
+};
+const permList = (list) => (list || []).map((p) => PERMISSION_NAMES[p] || p).join(', ');
+
+const TEMP_PASSWORD_HOURS = 24; // a temporary password must be replaced within 24 hours
 
 // Every user-management action is Super Admin only
 router.use(auth, requireSuperAdmin);
@@ -45,6 +56,8 @@ router.delete('/:id', async (req, res) => {
     }
 
     await User.deleteOne({ _id: user._id });
+    await endSessions(user._id, 'deleted');
+    logActivity(req, 'user.delete', user.username, `${user.role} login removed`);
     res.json({ message: 'User removed' });
   } catch (err) {
     sendError(res, err, 'users/delete');
@@ -71,10 +84,85 @@ router.put('/:id/block', async (req, res) => {
 
     user.isBlocked = isBlocked;
     await user.save();
+    if (isBlocked) await endSessions(user._id, 'blocked');
+    logActivity(req, isBlocked ? 'user.block' : 'user.unblock', user.username, isBlocked ? 'Blocked - signed out everywhere' : 'Access restored');
 
     res.json({ _id: user._id, username: user.username, role: user.role, isBlocked: user.isBlocked });
   } catch (err) {
     sendError(res, err, 'users/block');
+  }
+});
+
+// @route   PUT /api/users/:id/access   { customAccess, permissions }
+// @desc    Give one user their own access instead of their role's (customAccess: true + list),
+//          or put them back on the role's permissions (customAccess: false).
+// @access  Private (Super Admin only)
+router.put('/:id/access', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid user id.' });
+    const { customAccess } = req.body;
+    if (typeof customAccess !== 'boolean') return res.status(400).json({ message: 'customAccess must be true or false.' });
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.role === 'Super Admin') {
+      return res.status(400).json({ message: 'A Super Admin always has full access.' });
+    }
+    if (customAccess) {
+      const permissions = cleanPermissions(req.body.permissions);
+      if (!permissions) return res.status(400).json({ message: 'Invalid permission list.' });
+      user.customAccess = true;
+      user.permissions = permissions;
+    } else {
+      user.customAccess = false;
+      user.permissions = [];
+    }
+    await user.save();
+    logActivity(req, 'user.access', user.username, user.customAccess
+      ? `Custom access: ${permList(user.permissions)}`
+      : `Back to ${user.role} role permissions`);
+    res.json({ _id: user._id, username: user.username, customAccess: user.customAccess, permissions: user.permissions });
+  } catch (err) {
+    sendError(res, err, 'users/access');
+  }
+});
+
+// @route   POST /api/users/:id/temp-password   { password? }
+// @desc    Super Admin sets a temporary password for a user (auto-generated if none is given).
+//          The admin hands it to the user; at the next sign-in the user must choose a new one
+//          (routes/auth.js). Every current session of that user is signed out at once.
+// @access  Private (Super Admin only)
+router.post('/:id/temp-password', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid user id.' });
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ message: 'For your own account use "Set My Password" (new + confirm).' });
+    }
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const typed = typeof req.body.password === 'string' ? req.body.password.trim() : '';
+    const tempPassword = typed || generateTempPassword();
+    if (typed) {
+      const problem = passwordProblem(typed, user.username);
+      if (problem) return res.status(400).json({ message: problem.replace('Password', 'Temporary password') });
+    }
+
+    user.password = await bcrypt.hash(tempPassword, await bcrypt.genSalt(10));
+    user.mustChangePassword = true;
+    user.tempPasswordExpiresAt = new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000);
+    user.passwordChangedAt = new Date(); // signs out every session of this user
+    await user.save();
+    await endSessions(user._id, 'password_reset');
+    logActivity(req, 'user.temp_password', user.username, `Temporary password set (${typed ? 'typed by admin' : 'auto-generated'}), valid ${TEMP_PASSWORD_HOURS} h; user signed out`);
+
+    res.json({
+      username: user.username,
+      tempPassword, // shown once to the admin, never stored in plain text
+      expiresAt: user.tempPasswordExpiresAt,
+      message: `Temporary password set for "${user.username}". Valid ${TEMP_PASSWORD_HOURS} hours.`
+    });
+  } catch (err) {
+    sendError(res, err, 'users/temp-password');
   }
 });
 

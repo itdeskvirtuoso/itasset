@@ -5,28 +5,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
     <title>IT Asset Management System</title>
-    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="icon" type="image/png" href="favicon.png">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
         rel="stylesheet">
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <!-- jsPDF -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- Drop-in SheetJS fork that also writes cell styles, so exports keep their larger font.
-         Loaded second on purpose: if this one is blocked the plain build above stays in place
-         and exports still work, just at Excel's default text size. -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <!-- SPEED: Chart.js and SweetAlert2 download in parallel without blocking the first paint
+         (defer). The Excel (SheetJS) and PDF (jsPDF) libraries - about 2 MB - are no longer
+         loaded with the page at all: main.js loadExportLibrary() fetches them the first time
+         someone clicks Export Excel / Export PDF. -->
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=32">
-    <link rel="stylesheet" href="components.css?v=30">
+    <link rel="stylesheet" href="styles.css?v=36">
+    <link rel="stylesheet" href="components.css?v=38">
 </head>
 
 <body class="app-body">
@@ -45,15 +41,17 @@
 
             <!-- Slideshow: --img is the banner, --fy the focal row kept in the strip -->
             <div class="hdr-slideshow" aria-hidden="true">
+                <!-- Header photos are cut to the band the 100px strip shows (img/hdr-*.jpg, ~130-200 KB
+                     instead of ~550 KB); same --fy, so the framing is exactly as before -->
                 <div class="hdr-slides">
                     <!-- Pune IT park at dusk: roofline, sunset sky and crane -->
-                    <div class="hdr-slide" style="--img:url('img/Best-IT-Park-Pune.jpg'); --fy:36%"></div>
+                    <div class="hdr-slide" style="--img:url('img/hdr-it-park.jpg'); --fy:36%"></div>
                     <!-- AP4 Tech Park lit sign at dusk (banner cut made from img/images.jpg) -->
                     <div class="hdr-slide" style="--img:url('img/AP4-Tech-Park-banner.jpg'); --fy:50%"></div>
                     <!-- Tech park entrance: the "TECH PARK" nameplate and greenery -->
-                    <div class="hdr-slide" style="--img:url('img/Slider-2.jpg'); --fy:88%"></div>
+                    <div class="hdr-slide" style="--img:url('img/hdr-entrance.jpg'); --fy:88%"></div>
                     <!-- Tech park by day: blue sky, clouds and the full building line -->
-                    <div class="hdr-slide" style="--img:url('img/Best-Tech-Park-Pune.jpg'); --fy:33%"></div>
+                    <div class="hdr-slide" style="--img:url('img/hdr-tech-park.jpg'); --fy:33%"></div>
                 </div>
                 <div class="hdr-dots"></div>
             </div>
@@ -163,7 +161,7 @@
                             <span id="user-role">...</span>
                         </span>
                     </button>
-                    <button type="button" class="logout-btn" onclick="logoutUser()" title="Logout"
+                    <button type="button" class="logout-btn" onclick="confirmLogout()" title="Logout"
                         aria-label="Logout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
                 </div>
             </aside>
@@ -500,10 +498,10 @@
                                                 </div>
                                                 <div class="form-group"><label>Manager Name</label><input type="text"
                                                         id="vendorName" placeholder="Reporting Manager (e.g. Rajesh Patil)"></div>
-                                                <div class="form-group"><label>Purchase Date</label><input type="date"
+                                                <div class="form-group"><label for="purchaseDate" id="purchaseDateLabel">Purchase Date</label><input type="date"
                                                         id="purchaseDate"></div>
                                                 <div class="form-group">
-                                                    <label>Warranty End Date</label>
+                                                    <label for="warrantyEndDate" id="warrantyEndDateLabel">Warranty End Date</label>
                                                     <input type="date" id="warrantyEndDate">
                                                 </div>
                                                 <div class="form-group">
@@ -528,7 +526,7 @@
                                                         <option value="Under Repair">Under Repair</option>
                                                         <option value="Damaged">Damaged</option>
                                                         <option value="Lost">Lost</option>
-                                                        <option value="Scrapped">Scrapped</option>
+                                                        <option value="Returned">Returned</option>
                                                     </select>
                                                 </div>
                                             </div>
@@ -550,7 +548,7 @@
                     <div id="view-warranty" class="page-view" style="display:none;">
                         <div class="dashboard">
                             <div class="dashboard-header">
-                                <h1><i class="fa-solid fa-shield-halved"></i> Warranty &amp; AMC Management</h1>
+                                <h1><i class="fa-solid fa-shield-halved"></i> <span id="warranty-page-title">Warranty &amp; AMC Management</span></h1>
                             </div>
 
                             <!-- KPI Cards -->
@@ -558,7 +556,7 @@
                                 <div class="kpi-card static tone-amber">
                                     <div class="kpi-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
                                     <div class="kpi-info">
-                                        <p class="kpi-label">Expiring in 30 Days</p>
+                                        <p class="kpi-label" id="kpi-expiring-label">Expiring in 30 Days</p>
                                         <h3 class="kpi-value" id="kpi-expiring">--</h3>
                                     </div>
                                     <i class="kpi-art fa-solid fa-hourglass-half" aria-hidden="true"></i>
@@ -566,7 +564,7 @@
                                 <div class="kpi-card static tone-purple">
                                     <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
                                     <div class="kpi-info">
-                                        <p class="kpi-label">Warranty Expired</p>
+                                        <p class="kpi-label" id="kpi-expired-label">Warranty Expired</p>
                                         <h3 class="kpi-value" id="kpi-expired">--</h3>
                                     </div>
                                     <i class="kpi-art fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
@@ -574,7 +572,7 @@
                                 <div class="kpi-card static tone-green">
                                     <div class="kpi-icon"><i class="fa-solid fa-shield"></i></div>
                                     <div class="kpi-info">
-                                        <p class="kpi-label">Under Active Warranty</p>
+                                        <p class="kpi-label" id="kpi-valid-label">Under Active Warranty</p>
                                         <h3 class="kpi-value" id="kpi-valid">--</h3>
                                     </div>
                                     <i class="kpi-art fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -592,7 +590,7 @@
                             <!-- Warranty Table -->
                             <div class="card-panel">
                                 <div class="card-panel-header">
-                                    <h3><i class="fa-solid fa-list-check"></i> Asset Warranty Tracker</h3>
+                                    <h3><i class="fa-solid fa-list-check"></i> <span id="warranty-tracker-title">Asset Warranty Tracker</span></h3>
                                     <div class="filter-bar">
                                         <button class="filter-btn active" id="filter-all"
                                             onclick="applyFilter('all')">All</button>
@@ -611,14 +609,13 @@
                                                 <tr>
                                                     <th>Asset Tag</th>
                                                     <th>Device / Make</th>
-                                                    <th>Warranty End Date</th>
+                                                    <th id="warranty-date-th">Warranty End Date</th>
                                                     <th>Status</th>
-                                                    <th>Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="warranty-table-body">
                                                 <tr>
-                                                    <td colspan="5" class="text-center">
+                                                    <td colspan="4" class="text-center">
                                                         <i class="fa-solid fa-spinner fa-spin"
                                                             style="color:var(--brand);"></i>
                                                         <p style="margin-top:8px; color:var(--ink-soft);">Loading
@@ -735,7 +732,7 @@
                                                     <th>Make & Model</th>
                                                     <th style="display:none;">Software</th>
                                                     <th>Assign Date</th>
-                                                    <th>Valid Date</th>
+                                                    <th id="reports-valid-th">Valid Date</th>
                                                     <th>Remark</th>
                                                     <th>Status</th>
                                                     <th>Employee Name</th>
@@ -766,11 +763,29 @@
                     <div id="view-settings" class="page-view" style="display:none;">
                         <div class="dashboard">
                             <div class="dashboard-header">
-                                <h1><i class="fa-solid fa-gear"></i> System Settings & Access Control</h1>
-                                <button class="primary-btn" id="add-login-btn" onclick="openUserManagementModal()"><i
-                                        class="fa-solid fa-user-plus"></i> Add Login Access</button>
+                                <h1><i class="fa-solid fa-gear"></i> Users &amp; Access Control</h1>
+                                <div class="page-header-actions">
+                                    <!-- Every user: phone, employee ID -->
+                                    <button class="secondary-btn" id="my-profile-btn" onclick="openProfileModal()"><i
+                                            class="fa-solid fa-id-card"></i> My Profile</button>
+                                    <button class="primary-btn" id="add-login-btn" onclick="openUserManagementModal()"><i
+                                            class="fa-solid fa-user-plus"></i> Add Login Access</button>
+                                </div>
                             </div>
 
+                            <!-- Tabs: Access Control for everyone; Login History + Work History for the Super Admin
+                                 (main.js setupSettingsTabs, server routes/audit.js) -->
+                            <div class="st-tabs" id="settings-tabs" role="tablist" aria-label="Settings sections">
+                                <button type="button" class="st-tab is-active" role="tab" data-tab="access" aria-selected="true">
+                                    <i class="fa-solid fa-user-shield"></i> Access Control</button>
+                                <button type="button" class="st-tab" role="tab" data-tab="logins" aria-selected="false" data-super hidden>
+                                    <i class="fa-solid fa-right-to-bracket"></i> Login History
+                                    <span class="st-badge" id="st-online-badge" title="Users online right now"><span class="live-dot"></span><b>0</b> online</span></button>
+                                <button type="button" class="st-tab" role="tab" data-tab="work" aria-selected="false" data-super hidden>
+                                    <i class="fa-solid fa-clock-rotate-left"></i> Work History</button>
+                            </div>
+
+                            <div class="st-pane" data-pane="access">
                             <div class="card-panel">
                                 <div class="card-panel-header">
                                     <h3><i class="fa-solid fa-user-lock"></i> Role-Based Access Control (RBAC)</h3>
@@ -793,6 +808,177 @@
                                                 <!-- Populated dynamically -->
                                             </tbody>
                                         </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Login Users (Super Admin only): set a temporary password; the user must
+                                 choose a new one in a pop-up at the next sign-in (main.js openTempPassword) -->
+                            <div class="card-panel" id="login-users-card" hidden>
+                                <div class="card-panel-header">
+                                    <h3><i class="fa-solid fa-key"></i> Login Users &amp; Passwords</h3>
+                                </div>
+                                <div class="card-panel-body">
+                                    <p class="panel-desc">Forgot password? Set a <strong>temporary password</strong> and give it to the user.
+                                        When they sign in with it, a pop-up asks for a <strong>new password</strong> and <strong>confirm password</strong> before the app opens.</p>
+                                </div>
+                                <div class="card-panel-body flush">
+                                    <div class="table-container">
+                                        <table class="data-table" id="login-users-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Username</th>
+                                                    <th>Role</th>
+                                                    <th>Status</th>
+                                                    <th>Password</th>
+                                                    <th class="actions-col">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="login-users-body">
+                                                <tr><td colspan="5" class="inventory-empty">Loading…</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                            </div><!-- /access pane -->
+
+                            <!-- ===== LOGIN HISTORY (Super Admin) ===== -->
+                            <div class="st-pane" data-pane="logins" hidden>
+                                <div class="lh-stats">
+                                    <div class="lh-stat is-online"><span class="lh-ico"><i class="fa-solid fa-signal"></i></span>
+                                        <div><div class="lh-num" id="lh-stat-online">–</div><div class="lh-lbl">Online now</div></div></div>
+                                    <div class="lh-stat is-signin"><span class="lh-ico"><i class="fa-solid fa-right-to-bracket"></i></span>
+                                        <div><div class="lh-num" id="lh-stat-signins">–</div><div class="lh-lbl">Sign-ins today</div></div></div>
+                                    <div class="lh-stat is-users"><span class="lh-ico"><i class="fa-solid fa-users"></i></span>
+                                        <div><div class="lh-num" id="lh-stat-users">–</div><div class="lh-lbl">Users signed in today</div></div></div>
+                                    <div class="lh-stat is-failed"><span class="lh-ico"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                                        <div><div class="lh-num" id="lh-stat-failed">–</div><div class="lh-lbl">Failed attempts today</div></div></div>
+                                </div>
+
+                                <div class="card-panel">
+                                    <div class="card-panel-header lh-head">
+                                        <div>
+                                            <h3><i class="fa-solid fa-shield-halved"></i> Login &amp; Logout Audit</h3>
+                                            <p class="lh-sub"><span class="live-dot"></span> Live — a user is <strong>Online</strong> while an open tab checks in every minute. Refreshes every 30 s.</p>
+                                        </div>
+                                        <div class="lh-head-actions">
+                                            <span class="lh-updated" id="lh-updated">—</span>
+                                            <button type="button" class="secondary-btn btn-sm" id="lh-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                                            <button type="button" class="primary-btn btn-sm" id="lh-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                        </div>
+                                    </div>
+                                    <div class="filter-toolbar inventory-toolbar">
+                                        <div class="inventory-search" role="search">
+                                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                            <input type="search" id="lh-q" autocomplete="off" spellcheck="false"
+                                                placeholder="Search user, IP, device, page…" aria-label="Search login history">
+                                        </div>
+                                        <select id="lh-user" class="form-control" title="User"><option value="">All users</option></select>
+                                        <select id="lh-status" class="form-control" title="Status">
+                                            <option value="">All statuses</option>
+                                            <option value="online">Online</option>
+                                            <option value="idle">Signed in · tab not active</option>
+                                            <option value="closed">Closed without logout</option>
+                                            <option value="logged_out">Logged out</option>
+                                            <option value="ended">Signed out by admin / password</option>
+                                            <option value="expired">Session expired</option>
+                                            <option value="failed">Failed sign-in</option>
+                                        </select>
+                                        <label class="lh-date">From <input type="date" id="lh-from" class="form-control"></label>
+                                        <label class="lh-date">To <input type="date" id="lh-to" class="form-control"></label>
+                                        <div class="toolbar-actions">
+                                            <span class="inventory-count" id="lh-count" aria-live="polite"></span>
+                                            <button type="button" class="secondary-btn btn-sm" id="lh-clear"><i class="fa-solid fa-rotate-left"></i> Clear</button>
+                                        </div>
+                                    </div>
+                                    <div class="card-panel-body flush">
+                                        <div class="table-responsive">
+                                            <table class="data-table lh-table" id="lh-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>User</th>
+                                                        <th>Status</th>
+                                                        <th>Login</th>
+                                                        <th>Logout / Last seen</th>
+                                                        <th>Duration</th>
+                                                        <th>Device &amp; IP</th>
+                                                        <th>Details</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="lh-body"><tr><td colspan="7" class="inventory-empty">Loading…</td></tr></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ===== WORK HISTORY (Super Admin) ===== -->
+                            <div class="st-pane" data-pane="work" hidden>
+                                <div class="card-panel">
+                                    <div class="card-panel-header lh-head">
+                                        <div>
+                                            <h3><i class="fa-solid fa-clock-rotate-left"></i> Work History</h3>
+                                            <p class="lh-sub">Who added, edited, deleted, imported or exported assets, and every login / access change — with what changed.</p>
+                                        </div>
+                                        <div class="lh-head-actions">
+                                            <span class="lh-updated" id="wh-updated">—</span>
+                                            <button type="button" class="secondary-btn btn-sm" id="wh-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                                            <button type="button" class="primary-btn btn-sm" id="wh-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                        </div>
+                                    </div>
+                                    <div class="filter-toolbar inventory-toolbar">
+                                        <div class="inventory-search" role="search">
+                                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                            <input type="search" id="wh-q" autocomplete="off" spellcheck="false"
+                                                placeholder="Search asset tag, user, change…" aria-label="Search work history">
+                                        </div>
+                                        <select id="wh-user" class="form-control" title="Done by"><option value="">All users</option></select>
+                                        <select id="wh-action" class="form-control" title="Action">
+                                            <option value="">All actions</option>
+                                            <optgroup label="Assets">
+                                                <option value="asset.*">All asset work</option>
+                                                <option value="asset.create">Added</option>
+                                                <option value="asset.update">Edited</option>
+                                                <option value="asset.delete">Deleted</option>
+                                                <option value="asset.import">Excel import</option>
+                                                <option value="asset.export">Export</option>
+                                            </optgroup>
+                                            <optgroup label="Logins &amp; access">
+                                                <option value="user.*">All login / user changes</option>
+                                                <option value="user.create">Login created</option>
+                                                <option value="user.temp_password">Temporary password</option>
+                                                <option value="user.password_set">Password set</option>
+                                                <option value="user.access">Custom access</option>
+                                                <option value="user.block">Blocked</option>
+                                                <option value="user.unblock">Unblocked</option>
+                                                <option value="user.delete">Login removed</option>
+                                                <option value="role.update">Role permissions</option>
+                                            </optgroup>
+                                        </select>
+                                        <label class="lh-date">From <input type="date" id="wh-from" class="form-control"></label>
+                                        <label class="lh-date">To <input type="date" id="wh-to" class="form-control"></label>
+                                        <div class="toolbar-actions">
+                                            <span class="inventory-count" id="wh-count" aria-live="polite"></span>
+                                            <button type="button" class="secondary-btn btn-sm" id="wh-clear"><i class="fa-solid fa-rotate-left"></i> Clear</button>
+                                        </div>
+                                    </div>
+                                    <div class="card-panel-body flush">
+                                        <div class="table-responsive">
+                                            <table class="data-table lh-table" id="wh-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Time</th>
+                                                        <th>Done by</th>
+                                                        <th>Action</th>
+                                                        <th>Item</th>
+                                                        <th>Details</th>
+                                                        <th>IP</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="wh-body"><tr><td colspan="6" class="inventory-empty">Loading…</td></tr></tbody>
+                                            </table>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -835,7 +1021,7 @@
                         <label><i class="fa-solid fa-lock"></i> Password</label>
                         <input type="password" id="int-reg-password" required placeholder="Create a password"
                             autocomplete="new-password" minlength="6">
-                        <small class="field-hint">At least 6 characters</small>
+                        <small class="field-hint">At least 6 characters. This is a first-time password: the user must set their own at the first sign-in (within 7 days).</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -890,7 +1076,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=31"></script>
+    <script src="main.js?v=46"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">
@@ -1030,7 +1216,7 @@
                             <input type="date" id="edit-purchaseDate">
                         </div>
                         <div class="form-group">
-                            <label>Valid Date</label>
+                            <label for="edit-warrantyEndDate" id="edit-validDateLabel">Valid Date</label>
                             <input type="date" id="edit-warrantyEndDate">
                         </div>
                         <div class="form-group">
@@ -1088,6 +1274,153 @@
                     <button type="submit" class="primary-btn"><i class="fa-solid fa-save"></i> Save Changes</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Set Temporary Password (Super Admin) -->
+    <div id="temp-password-modal" class="modal">
+        <div class="modal-content size-sm">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h2><i class="fa-solid fa-user-lock"></i> Set Temporary Password</h2>
+                    <p>User: <strong id="tp-username">—</strong></p>
+                </div>
+                <span class="close" onclick="closeTempPassword()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="tp-form" autocomplete="off" novalidate>
+                    <ol class="pw-flow">
+                        <li>You set a temporary password and give it to the user.</li>
+                        <li>The user signs in with it and must choose a new password (valid 24 hours).</li>
+                        <li>Their current sessions are signed out right away.</li>
+                    </ol>
+                    <div class="form-group">
+                        <label for="tp-password">Temporary Password</label>
+                        <div class="pw-temp-row">
+                            <input type="text" id="tp-password" class="pw-temp-input" maxlength="72" spellcheck="false" autocomplete="off">
+                            <button type="button" class="secondary-btn btn-sm" id="tp-regenerate" title="New suggestion"><i class="fa-solid fa-rotate"></i></button>
+                            <button type="button" class="secondary-btn btn-sm" id="tp-copy" title="Copy"><i class="fa-regular fa-copy"></i> Copy</button>
+                        </div>
+                        <small class="field-hint">Auto-generated - or type your own (8+ characters, a letter and a number)</small>
+                    </div>
+                    <div class="rp-error" id="tp-error" role="alert" hidden></div>
+                    <div class="rp-actions">
+                        <button type="button" class="secondary-btn" onclick="closeTempPassword()">Cancel</button>
+                        <button type="submit" class="primary-btn" id="tp-submit"><i class="fa-solid fa-user-lock"></i> Set Temporary Password</button>
+                    </div>
+                </form>
+
+                <div id="tp-done" hidden>
+                    <div class="rp-note ok"><i class="fa-solid fa-circle-check"></i> Temporary password set for <strong id="tp-done-user"></strong>.
+                        Give it to the user - it is not shown again.</div>
+                    <div class="pw-reveal"><span id="tp-done-password"></span></div>
+                    <p class="field-hint">Valid until <strong id="tp-done-expiry"></strong>. At sign-in the user must set a new password.</p>
+                    <div class="rp-actions">
+                        <button type="button" class="secondary-btn" id="tp-done-copy"><i class="fa-regular fa-copy"></i> Copy message for user</button>
+                        <button type="button" class="primary-btn" onclick="closeTempPassword()">Done</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Super Admin: set own password (new + confirm) -->
+    <div id="own-password-modal" class="modal">
+        <div class="modal-content size-sm">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h2><i class="fa-solid fa-key"></i> Set My Password</h2>
+                    <p>Account: <strong id="op-username">—</strong></p>
+                </div>
+                <span class="close" onclick="closeOwnPassword()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="op-form" autocomplete="off" novalidate>
+                    <div class="form-group">
+                        <label for="op-new">New Password</label>
+                        <div class="rp-pass-wrap">
+                            <input type="password" id="op-new" data-pw="1" autocomplete="new-password" maxlength="72">
+                            <button type="button" class="rp-eye op-eye" data-for="op-new" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="op-confirm">Confirm Password</label>
+                        <div class="rp-pass-wrap">
+                            <input type="password" id="op-confirm" data-pw="1" autocomplete="new-password" maxlength="72">
+                            <button type="button" class="rp-eye op-eye" data-for="op-confirm" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+                        </div>
+                    </div>
+                    <ul class="rp-rules" id="op-rules">
+                        <li data-rule="len">At least 8 characters</li>
+                        <li data-rule="mix">At least one letter and one number</li>
+                        <li data-rule="space">No spaces</li>
+                        <li data-rule="user">Does not contain the username</li>
+                        <li data-rule="match">Both passwords match</li>
+                    </ul>
+                    <p class="field-hint">Other devices signed in with this account will be signed out.</p>
+                    <div class="rp-error" id="op-error" role="alert" hidden></div>
+                    <div class="rp-actions">
+                        <button type="button" class="secondary-btn" onclick="closeOwnPassword()">Cancel</button>
+                        <button type="submit" class="primary-btn" id="op-submit" disabled><i class="fa-solid fa-floppy-disk"></i> Save Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- One user's own access (instead of their role's) -->
+    <div id="user-access-modal" class="modal">
+        <div class="modal-content size-md">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h2><i class="fa-solid fa-user-gear"></i> Access for <span id="ua-username">—</span></h2>
+                    <p>Role: <strong id="ua-role">—</strong></p>
+                </div>
+                <span class="close" onclick="closeUserAccess()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="ua-mode" role="radiogroup" aria-label="Access type">
+                    <label class="ua-option">
+                        <input type="radio" name="ua-mode" value="role" id="ua-mode-role">
+                        <span><strong>Same as role</strong><small>Uses the <b id="ua-role-name">role</b> permissions. Changes to the role apply to this user too.</small></span>
+                    </label>
+                    <label class="ua-option">
+                        <input type="radio" name="ua-mode" value="custom" id="ua-mode-custom">
+                        <span><strong>Custom access</strong><small>Only this user - tick exactly what they may open and do.</small></span>
+                    </label>
+                </div>
+                <div class="checkbox-group perm-grid" id="ua-perms">
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="index.html" checked disabled> Dashboard</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="assets.html"> Asset Master (Add)</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="edit_asset"> Edit Asset</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="delete_asset"> Delete Asset</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="warranty.html"> Warranty Mgmt</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="reports.html"> Reports</label>
+                    <label class="check-row"><input type="checkbox" class="ua-perm" value="settings.html"> Settings</label>
+                </div>
+                <p class="field-hint" id="ua-hint"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="secondary-btn" onclick="closeUserAccess()">Cancel</button>
+                <button type="button" class="primary-btn" id="ua-save" onclick="saveUserAccess()"><i class="fa-solid fa-save"></i> Save Access</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Logout confirmation (sidebar logout button -> main.js confirmLogout) -->
+    <div id="logout-modal" class="lo-overlay" role="dialog" aria-modal="true" aria-labelledby="lo-title" hidden>
+        <div class="lo-card">
+            <div class="lo-icon" aria-hidden="true">
+                <span class="lo-ring"></span>
+                <span class="lo-ring r2"></span>
+                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            </div>
+            <h2 id="lo-title">Logout?</h2>
+            <p>You are signed in as <strong id="lo-user">—</strong>.<br>Are you sure you want to logout?</p>
+            <div class="lo-actions">
+                <button type="button" class="lo-cancel" id="lo-cancel">Cancel</button>
+                <button type="button" class="lo-yes" id="lo-yes"><i class="fa-solid fa-power-off"></i> Yes, Logout</button>
+            </div>
         </div>
     </div>
 

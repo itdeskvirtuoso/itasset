@@ -569,3 +569,96 @@
         font-size: 0;
     }
 }
+
+
+/* Pop-up after signing in with a temporary password (auth.js showNewPasswordForm) */
+.np-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, .55);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    transition: opacity .2s ease;
+}
+
+.np-overlay[hidden] { display: none; }
+.np-overlay.is-open { opacity: 1; }
+
+.np-dialog {
+    width: 100%;
+    max-width: 440px;
+    padding: 24px;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, .3);
+    transform: translateY(10px) scale(.97);
+    transition: transform .22s ease;
+}
+
+.np-overlay.is-open .np-dialog { transform: none; }
+
+.np-head {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 18px;
+}
+
+.np-icon {
+    flex: 0 0 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: #fff7ed;
+    color: #ea580c;
+    font-size: 1.1rem;
+}
+
+.np-head h2 {
+    margin: 0 0 4px;
+    font-size: 1.15rem;
+    color: #0f172a;
+}
+
+.np-head p {
+    margin: 0;
+    font-size: .82rem;
+    line-height: 1.45;
+    color: #64748b;
+}
+
+.np-error {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: .82rem;
+    font-weight: 600;
+}
+
+.np-error[hidden] { display: none; }
+
+.np-rules {
+    margin: 2px 0 14px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+    font-size: .76rem;
+    color: #94a3b8;
+}
+
+.np-rules li::before { content: '○'; display: inline-block; width: 16px; }
+.np-rules li.ok { color: #16a34a; }
+.np-rules li.ok::before { content: '✓'; font-weight: 700; }

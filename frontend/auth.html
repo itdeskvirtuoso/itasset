@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
     <title>Authentication - IT Asset Manager</title>
-    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="icon" type="image/png" href="favicon.png">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
@@ -13,9 +13,9 @@
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=27">
-    <link rel="stylesheet" href="components.css?v=22">
-    <link rel="stylesheet" href="auth.css?v=22">
+    <link rel="stylesheet" href="styles.css?v=36">
+    <link rel="stylesheet" href="components.css?v=37">
+    <link rel="stylesheet" href="auth.css?v=24">
     <!-- Confetti Animation -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 </head>
@@ -104,7 +104,59 @@
         </div>
     </main>
 
-    <script src="auth.js?v=22"></script>
+    <!-- Pop-up: signed in with the TEMPORARY password from the admin -> choose a new password.
+         auth.js showNewPasswordForm(); server: POST /api/auth/set-new-password -->
+    <div class="np-overlay" id="newpass-modal" role="dialog" aria-modal="true" aria-labelledby="newpass-title" hidden>
+        <form id="newpass-form" class="np-dialog auth-form" novalidate>
+            <div class="np-head">
+                <span class="np-icon"><i class="fa-solid fa-key"></i></span>
+                <div>
+                    <h2 id="newpass-title">Set New Password</h2>
+                    <p>Hi <strong id="newpass-user"></strong>, you signed in with a temporary password.
+                        Choose your own password to continue.</p>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="newpass-password">New Password</label>
+                <div class="input-with-icon">
+                    <i class="fa-solid fa-lock"></i>
+                    <input type="password" id="newpass-password" placeholder="Enter new password"
+                        autocomplete="new-password" maxlength="72">
+                    <button type="button" class="toggle-password np-eye" data-for="newpass-password" aria-label="Show password">
+                        <i class="fa-regular fa-eye-slash"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="newpass-confirm">Confirm Password</label>
+                <div class="input-with-icon">
+                    <i class="fa-solid fa-lock"></i>
+                    <input type="password" id="newpass-confirm" placeholder="Re-enter new password"
+                        autocomplete="new-password" maxlength="72">
+                    <button type="button" class="toggle-password np-eye" data-for="newpass-confirm" aria-label="Show password">
+                        <i class="fa-regular fa-eye-slash"></i>
+                    </button>
+                </div>
+            </div>
+            <ul class="np-rules" id="np-rules">
+                <li data-rule="len">At least 8 characters</li>
+                <li data-rule="mix">A letter and a number</li>
+                <li data-rule="space">No spaces</li>
+                <li data-rule="user">Not your username</li>
+                <li data-rule="match">Both passwords match</li>
+            </ul>
+            <div class="np-error" id="newpass-error" role="alert" hidden></div>
+            <div class="auth-actions">
+                <button type="button" id="newpass-cancel" class="secondary-btn">Cancel</button>
+                <button type="submit" class="primary-btn" id="newpass-submit" disabled>
+                    <span>Save &amp; Continue</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <script src="auth.js?v=24"></script>
 </body>
 
 </html>
