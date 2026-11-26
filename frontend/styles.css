@@ -59,7 +59,7 @@
 
     /* Layout */
     --hdr-h: 100px;
-    --sidebar-width: 210px;
+    --sidebar-width: 236px;
     --sidebar-rail: 66px;
     --app-zoom: 1;
 
@@ -1083,9 +1083,9 @@ a {
 /* Ownership scope switcher */
 .company-switcher {
     display: flex;
-    gap: 2px;
-    margin: 4px 14px 6px;
-    padding: 3px;
+    gap: 4px;
+    margin: 6px 12px 10px;
+    padding: 4px;
     background: var(--bg-tertiary);
     border: 1px solid var(--line);
     border-radius: var(--r-btn);
@@ -1093,12 +1093,18 @@ a {
 
 .switcher-btn {
     flex: 1;
-    padding: 4px 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 2px 7px;
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
-    font-size: .7rem;
-    font-weight: 600;
+    font-size: .84rem;
+    font-weight: 700;
+    letter-spacing: .02em;
     color: var(--ink-soft);
     cursor: pointer;
     transition: var(--t-ui);
@@ -1115,11 +1121,11 @@ a {
 /* Live asset count inside each ownership tab: All = VPEL + Rental */
 .switcher-count {
     display: inline-block;
-    margin-left: 4px;
-    padding: 0 5px;
+    margin-left: 0;
+    padding: 1px 7px;
     border-radius: 999px;
     background: rgba(15, 23, 42, .07);
-    font-size: .62rem;
+    font-size: .7rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.5;
@@ -1144,8 +1150,8 @@ a {
 }
 
 .nav-section-title {
-    padding: 14px 20px 5px;
-    font-size: .58rem;
+    padding: 14px 20px 6px;
+    font-size: .64rem;
     font-weight: 600;
     letter-spacing: .14em;
     text-transform: uppercase;
@@ -1161,9 +1167,9 @@ a {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 20px;
-    font-size: .8rem;
+    gap: 12px;
+    padding: 10px 20px;
+    font-size: .9rem;
     font-weight: 500;
     color: var(--ink-soft);
     text-decoration: none;
@@ -1173,10 +1179,10 @@ a {
 }
 
 .nav-links li a i {
-    width: 18px;
+    width: 20px;
     text-align: center;
-    font-size: .85rem;
-    flex: 0 0 18px;
+    font-size: .98rem;
+    flex: 0 0 20px;
 }
 
 .nav-links li a:hover {

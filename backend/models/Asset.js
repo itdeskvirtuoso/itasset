@@ -17,6 +17,10 @@ const AssetSchema = new mongoose.Schema({
     // Legacy rows ('Owned', 'VIRTUOSO', blank) are read as VPEL by ownershipFilter() in routes/assets.js.
     ownership: { type: String, enum: ['VPEL', 'Rental'], default: 'VPEL' },
     vendorName: { type: String }, // Shown everywhere as "Manager Name" (was Vendor Name)
+    // Rent for a Rental asset, typed in by hand (Add Asset on the Rental tab, the Rental card
+    // pop-ups, Edit, or the "Rental Charges" Excel column). Plain amount in rupees; empty = not set.
+    // VPEL assets never carry one (routes/assets.js clears it when ownership is VPEL).
+    rentalCharges: { type: Number, min: [0, 'Rental Charges cannot be negative.'], default: null },
     purchaseDate: { type: Date },
     warrantyEndDate: { type: Date },
     status: { 
@@ -45,5 +49,7 @@ AssetSchema.index({ updatedAt: -1 });
 AssetSchema.index({ warrantyEndDate: 1 });
 // Dashboard + KPI cards: status counts inside an ownership scope
 AssetSchema.index({ ownership: 1, status: 1 });
+// Rental card pop-ups: sort by Rental Charges (low-high / high-low) inside the Rental scope
+AssetSchema.index({ ownership: 1, rentalCharges: 1 });
 
 module.exports = mongoose.model('Asset', AssetSchema);

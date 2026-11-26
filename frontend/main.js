@@ -183,6 +183,8 @@ function executeRoute(hash) {
 
     // Call page-specific initialization
     if (hash === '#assets' && typeof fetchAssets === 'function') fetchAssets();
+    // Add Asset opened from the Rental tab starts as a Rental asset (shows Rental Charges)
+    if (hash === '#assets' && typeof presetAddAssetOwnership === 'function') presetAddAssetOwnership();
     if (hash === '#warranty' && typeof loadWarrantyData === 'function') loadWarrantyData();
     if (hash === '#reports' && typeof fetchReportsData === 'function') fetchReportsData();
     if (hash === '#settings' && typeof fetchSettingsData === 'function') fetchSettingsData();
@@ -858,6 +860,10 @@ function renderKpiBreakdown(kpis, counts, types, deviceCounts) {
     if (scope !== 'All') {
         const registerTotal = counts ? Number(counts.total) || 0 : total;
         totalLine = '<strong>' + scope + ' only</strong> · ' + fmtCount(total) + ' of ' + fmtCount(registerTotal) + ' in the register';
+        // Rental tab: the sum of every Rental Charge typed in so far
+        if (scope === 'Rental' && kpis.rentalChargesTotal != null) {
+            totalLine += '<span class="kpi-rent">Rental charges <span class="rent-amount">' + fmtRupees(kpis.rentalChargesTotal) + '</span></span>';
+        }
     } else if (counts) {
         const rental = Number(counts.rental) || 0;
         const vpel = counts.vpel != null ? Number(counts.vpel) : total - rental;
@@ -1349,6 +1355,85 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ====== ASSETS LOGIC ====== //
 
+// Device types = exactly the ones the Add Asset form offers. The Device Type filter in every
+// dashboard card pop-up shows this same list and nothing else.
+const DEVICE_TYPE_LIST = ['Laptop', 'Desktop', 'Server', 'Printer', 'Monitor', 'Software'];
+// Only these get the Processor / RAM / Storage / OS section on the Add Asset form
+const DEVICE_TYPES_WITH_CONFIG = ['Laptop', 'Desktop', 'Server'];
+
+function fillDeviceTypeControls() {
+    const select = document.getElementById('deviceType');
+    if (select && select.dataset.filled !== '1') {
+        const current = select.value || 'Laptop';
+        select.innerHTML = DEVICE_TYPE_LIST.map(t => '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>').join('');
+        select.value = DEVICE_TYPE_LIST.includes(current) ? current : 'Laptop';
+        select.dataset.filled = '1';
+    }
+}
+fillDeviceTypeControls();
+document.addEventListener('DOMContentLoaded', fillDeviceTypeControls);
+
+// ===== Rental Charges (typed in by hand; only Rental assets carry one) =====
+// Same rule as the server (utils/assetQuery.js parseRentalCharges):
+// "₹ 1,500/-" -> 1500, blank -> null, "abc" / negative -> undefined (invalid)
+function parseRentalChargesInput(value) {
+    if (value === undefined || value === null) return null;
+    if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : undefined;
+    const text = String(value).trim();
+    if (!text || /^(na|n\/a|nil|none|-+)$/i.test(text)) return null;
+    if (/(^|[^\d])-\s*\d/.test(text)) return undefined;
+    const match = text.replace(/,/g, '').match(/(\d+(?:\.\d+)?)|(?:^|\s)(\.\d+)/);
+    if (!match) return undefined;
+    const n = Number(match[1] || match[2]);
+    return Number.isFinite(n) && n <= 1e12 ? Math.round(n * 100) / 100 : undefined;
+}
+
+const fmtRupees = (n) => {
+    const v = Number(n || 0);
+    return '₹ ' + v.toLocaleString('en-IN', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+// Value for a price box: 1500 -> "1,500", 2450.5 -> "2,450.50", none -> ""
+const fmtRentalInput = (n) => (typeof n === 'number' && Number.isFinite(n)
+    ? n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })
+    : '');
+
+// Add Asset form: the Rental Charges box sits in Basic Information and shows only while the
+// asset's Ownership is Rental. On the Rental tab the form starts as a Rental asset.
+function syncAddAssetRentalField() {
+    const ownership = document.getElementById('ownership');
+    const group = document.getElementById('rentalChargesGroup');
+    const input = document.getElementById('rentalCharges');
+    if (!ownership || !group) return;
+    const isRental = ownership.value === 'Rental';
+    group.hidden = !isRental;
+    if (!isRental && input) input.value = '';
+}
+
+function presetAddAssetOwnership() {
+    const ownership = document.getElementById('ownership');
+    const scope = window.currentOwnershipFilter;
+    if (ownership && (scope === 'Rental' || scope === 'VPEL')) ownership.value = scope;
+    syncAddAssetRentalField();
+}
+
+(function bindAddAssetRental() {
+    const ownership = document.getElementById('ownership');
+    const form = document.getElementById('asset-form');
+    if (ownership) ownership.addEventListener('change', syncAddAssetRentalField);
+    // The Reset button puts Ownership back to VPEL: re-apply the tab after the reset lands
+    if (form) form.addEventListener('reset', () => setTimeout(() => {
+        presetAddAssetOwnership();
+        const dt = document.getElementById('deviceType');
+        if (dt) dt.dispatchEvent(new Event('change'));
+    }, 0));
+    const input = document.getElementById('rentalCharges');
+    if (input) input.addEventListener('blur', () => {
+        const amount = parseRentalChargesInput(input.value);
+        if (typeof amount === 'number') input.value = fmtRentalInput(amount);
+    });
+    presetAddAssetOwnership();
+})();
+
 // Form submission
 document.getElementById('asset-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1375,6 +1460,18 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
         employeeId: document.getElementById('employeeId') ? document.getElementById('employeeId').value.trim() : '',
         assignedBy: document.getElementById('assignedBy') ? document.getElementById('assignedBy').value.trim() : ''
     };
+
+    // Rental Charges: only for a Rental asset, typed by hand
+    if (assetData.ownership === 'Rental') {
+        const rentInput = document.getElementById('rentalCharges');
+        const amount = parseRentalChargesInput(rentInput ? rentInput.value : '');
+        if (amount === undefined) {
+            showToast('Rental Charges must be an amount, e.g. 1500 or 2450.50.', 'warning');
+            if (rentInput) rentInput.focus();
+            return;
+        }
+        assetData.rentalCharges = amount;
+    }
 
     try {
         const response = await fetch(API_URL + '/assets', {
@@ -1432,10 +1529,10 @@ deviceTypeSelect.addEventListener('change', (e) => {
         if (makeModelLabel) makeModelLabel.textContent = 'Make & Model';
     }
 
-    // Hide Configuration Details for accessories/software
+    // Configuration Details (processor, RAM, storage, OS) only for computers
     const configSection = document.getElementById('config-details-section');
     if (configSection) {
-        if (['Printer', 'Monitor', 'Software'].includes(type)) {
+        if (!DEVICE_TYPES_WITH_CONFIG.includes(type)) {
             configSection.style.display = 'none';
             // Clear the fields so they aren't accidentally saved
             document.getElementById('processor').value = '';
@@ -1701,7 +1798,31 @@ const REPORTS_SEARCH_KEYS = {
 const REPORTS_SEARCH_FIELDS = ['assetTagNumber', 'serialNumber', 'deviceType', 'make', 'model', 'softwareCategory',
     'status', 'assignedToName', 'employeeId', 'remark', 'vendorName', 'macAddress', 'processor', 'os'];
 
-const reportsState = { items: [], loaded: false, requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, scopeKey: null };
+const reportsState = { items: [], loaded: false, requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, scopeKey: null, rental: null };
+
+// Rental tab: Reports gets the Rental Charges column, the price shortlist box and the total
+const reportsIsRental = () => window.currentOwnershipFilter === 'Rental';
+const reportsColCount = () => REPORTS_COLS + (reportsIsRental() ? 1 : 0);
+
+function syncReportsRentalUi() {
+    const rental = reportsIsRental();
+    const wrap = document.getElementById('reports-filter-rent-wrap');
+    const input = document.getElementById('reports-filter-rent');
+    const th = document.getElementById('reports-rent-th');
+    if (wrap) wrap.hidden = !rental;
+    if (!rental && input) input.value = '';
+    if (th) th.hidden = !rental;
+}
+
+// Price typed in the Reports box -> "1500"; blank or not a price -> no price filter
+function reportsRentFilterValue() {
+    const el = document.getElementById('reports-filter-rent');
+    if (!el || !reportsIsRental()) return '';
+    const amount = parseRentalChargesInput(el.value);
+    const wrap = el.closest('.rent-input-wrap');
+    if (wrap) wrap.classList.toggle('is-error', amount === undefined && el.value.trim() !== '');
+    return typeof amount === 'number' ? String(amount) : '';
+}
 
 function reportsEsc(value) {
     return String(value == null ? '' : value)
@@ -1802,7 +1923,8 @@ function getReportsFilters() {
         month: val('reports-filter-month'),
         year: val('reports-filter-year'),
         device: val('reports-filter-device'),
-        status: val('reports-filter-status')
+        status: val('reports-filter-status'),
+        rent: reportsRentFilterValue()
     };
 }
 
@@ -1813,7 +1935,9 @@ function reportsStatusClass(status) {
 // The filters as query params for the server (search text included)
 function reportsFilterParams() {
     const f = getReportsFilters();
-    return { q: f.query.trim(), day: f.day, month: f.month, year: f.year, device: f.device, status: f.status };
+    const params = { q: f.query.trim(), day: f.day, month: f.month, year: f.year, device: f.device, status: f.status, rent: f.rent };
+    if (reportsIsRental()) params.rentalTotal = '1';
+    return params;
 }
 
 function updateReportsControls() {
@@ -1821,7 +1945,7 @@ function updateReportsControls() {
     const resetBtn = document.getElementById('reports-reset');
     const clearBtn = document.getElementById('reports-search-clear');
     if (clearBtn) clearBtn.hidden = !f.query;
-    if (resetBtn) resetBtn.disabled = !(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
+    if (resetBtn) resetBtn.disabled = !(f.query.trim() || f.day || f.month || f.year || f.device || f.status || f.rent);
 }
 
 // Any filter or search change: back to page 1 and ask the server
@@ -1843,18 +1967,35 @@ async function loadReportsPage() {
     try {
         const result = await fetchAssetPage(reportsFilterParams(), reportsState.page);
         if (requestId !== reportsState.requestId) return; // a newer search or page superseded this one
-        Object.assign(reportsState, { page: result.page, total: result.total, pages: result.pages, items: result.items, loaded: true });
+        Object.assign(reportsState, { page: result.page, total: result.total, pages: result.pages, items: result.items, loaded: true,
+            rental: result.rentalCharges || null });
         drawReportsRows(result.items);
     } catch (err) {
         if (requestId !== reportsState.requestId) return;
         console.error(err);
         showToast(err.message || 'Database loading failed. Is the backend running?', 'error');
         if (countEl) countEl.textContent = '';
-        tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty" style="color:#dc2626;">Error: ' + reportsEsc(err.message) + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="' + reportsColCount() + '" class="inventory-empty" style="color:#dc2626;">Error: ' + reportsEsc(err.message) + '</td></tr>';
         renderListPager('reports-pager', tbody, { page: 1, pages: 1, total: 0 }, 'assets', null);
     } finally {
         if (requestId === reportsState.requestId) tbody.style.opacity = '';
     }
+}
+
+// "12 of 40 assets" + on the Rental tab the Rental Charges total of everything listed (all pages)
+function reportsCountHtml(hasFilters) {
+    const total = reportsState.total;
+    const scopeTotal = reportsState.scopeTotal;
+    let html = !hasFilters || scopeTotal == null
+        ? '<strong>' + fmtListCount(total) + '</strong> assets'
+        : '<strong>' + fmtListCount(total) + '</strong> of ' + fmtListCount(scopeTotal) + ' assets';
+    if (reportsIsRental() && reportsState.rental) {
+        const missing = Math.max(total - reportsState.rental.priced, 0);
+        html += ' <span class="rent-total" title="Sum of Rental Charges for every asset in this list (all pages)">' +
+            'Total <strong>' + fmtRupees(reportsState.rental.sum) + '</strong>' +
+            (missing ? ' · <span class="rent-missing">' + fmtListCount(missing) + ' without price</span>' : '') + '</span>';
+    }
+    return html;
 }
 
 function drawReportsRows(rows) {
@@ -1862,22 +2003,16 @@ function drawReportsRows(rows) {
     const countEl = document.getElementById('reports-count');
     const f = getReportsFilters();
     const terms = parseReportsQuery(f.query);
-    const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
-    const total = reportsState.total;
-    const scopeTotal = reportsState.scopeTotal;
+    const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status || f.rent);
 
-    if (countEl) {
-        countEl.innerHTML = !hasFilters || scopeTotal == null
-            ? '<strong>' + fmtListCount(total) + '</strong> assets'
-            : '<strong>' + fmtListCount(total) + '</strong> of ' + fmtListCount(scopeTotal) + ' assets';
-    }
+    if (countEl) countEl.innerHTML = reportsCountHtml(hasFilters);
     renderListPager('reports-pager', tbody, reportsState, 'assets', (page) => {
         reportsState.page = page;
         loadReportsPage();
     });
 
     if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty">' +
+        tbody.innerHTML = '<tr><td colspan="' + reportsColCount() + '" class="inventory-empty">' +
             (hasFilters
                 ? 'No assets match your search or filters.<br><button type="button" class="secondary-btn btn-sm" onclick="clearReportsFilters()"><i class="fa-solid fa-rotate-left"></i> Clear filters</button>'
                 : 'No assets found in database.') +
@@ -1893,6 +2028,10 @@ function drawReportsRows(rows) {
         const d = reportsValidDate(v);
         return d ? d.toLocaleDateString() : '-';
     };
+
+    const rental = reportsIsRental();
+    const rentCell = (a) => '<td class="rent-col">' + (typeof a.rentalCharges === 'number'
+        ? '<span class="rent-amount">' + fmtRupees(a.rentalCharges) + '</span>' : '<span class="rent-empty">—</span>') + '</td>';
 
     tbody.innerHTML = rows.map(a => {
         const id = reportsEsc(a._id);
@@ -1910,7 +2049,8 @@ function drawReportsRows(rows) {
             '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + (a.assignedToName ? hl(a.assignedToName) : 'Unassigned') + '</td>' +
             '<td>' + (a.employeeId ? hl(a.employeeId) : '-') + '</td>' +
             '<td>' + (a.vendorName ? hl(a.vendorName) : '-') + '</td>' +
-            '<td>' +
+            (rental ? rentCell(a) : '') +
+            '<td class="actions-col">' +
             (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
             (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
             '</td></tr>';
@@ -1923,8 +2063,9 @@ async function fetchReportsData() {
     const tbody = document.getElementById('reports-table-body');
     if (!tbody) return;
     bindReportsControls();
+    syncReportsRentalUi();
     if (!reportsState.loaded) {
-        tbody.innerHTML = '<tr><td colspan="' + REPORTS_COLS + '" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="' + reportsColCount() + '" class="inventory-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading data…</td></tr>';
     }
     const scopeKey = window.currentOwnershipFilter || 'All';
     if (reportsState.scopeKey !== scopeKey) {
@@ -1940,10 +2081,8 @@ async function fetchReportsData() {
     if (reportsState.loaded) {
         const countEl = document.getElementById('reports-count');
         const f = getReportsFilters();
-        const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status);
-        if (countEl && hasFilters && reportsState.scopeTotal != null) {
-            countEl.innerHTML = '<strong>' + fmtListCount(reportsState.total) + '</strong> of ' + fmtListCount(reportsState.scopeTotal) + ' assets';
-        }
+        const hasFilters = !!(f.query.trim() || f.day || f.month || f.year || f.device || f.status || f.rent);
+        if (countEl) countEl.innerHTML = reportsCountHtml(hasFilters);
     }
 }
 
@@ -1979,6 +2118,27 @@ function bindReportsControls() {
         if (el) el.addEventListener('change', renderReports);
     });
 
+    // Rental Charges box: shortlist as you type (Enter = now, Esc = clear)
+    const rent = document.getElementById('reports-filter-rent');
+    if (rent) {
+        let rentTimer = null;
+        rent.addEventListener('input', () => {
+            clearTimeout(rentTimer);
+            rentTimer = setTimeout(renderReports, 400);
+        });
+        rent.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(rentTimer);
+                renderReports();
+            } else if (e.key === 'Escape' && rent.value) {
+                e.preventDefault();
+                rent.value = '';
+                renderReports();
+            }
+        });
+    }
+
     // "/" focuses the search while the Reports view is open
     document.addEventListener('keydown', e => {
         if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1997,6 +2157,8 @@ window.applyReportsFilters = renderReports;
 window.clearReportsFilters = function () {
     const search = document.getElementById('reports-search');
     if (search) search.value = '';
+    const rent = document.getElementById('reports-filter-rent');
+    if (rent) rent.value = '';
     REPORTS_FILTER_IDS.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -2262,7 +2424,7 @@ window.saveRolePermissions = async function () {
 
 // Data is fetched once when a card opens; day/month/year/device/search then
 // filter that cached list instantly (and match the numbers on the cards).
-const KPI_FILTER_IDS = ['kpi-filter-day', 'kpi-filter-month', 'kpi-filter-year', 'kpi-filter-device', 'kpi-filter-search'];
+const KPI_FILTER_IDS = ['kpi-filter-day', 'kpi-filter-month', 'kpi-filter-year', 'kpi-filter-device', 'kpi-filter-search', 'kpi-filter-rent'];
 const KPI_ASSET_CATEGORIES = {
     'Total': () => true,
     'In Use': a => a.status === 'In Use',
@@ -2279,7 +2441,22 @@ const KPI_TITLES = {
 };
 const KPI_SEARCH_FIELDS = { assets: REPORTS_SEARCH_FIELDS };
 
-const kpiState = { category: null, rows: [], requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, loadedOnce: false };
+const kpiState = { category: null, rows: [], requestId: 0, page: 1, total: 0, pages: 1, scopeTotal: null, loadedOnce: false,
+    sort: '', rental: null };
+
+// The Rental tab's card pop-ups get the Rental Charges column (type a price, it saves itself)
+const kpiIsRental = () => window.currentOwnershipFilter === 'Rental';
+
+// Device Type filter in a card pop-up: only the Add Asset types (DEVICE_TYPE_LIST), each with
+// how many of this card's assets it holds - "Laptop (24)". No other types are listed.
+function kpiDeviceOptions(facetTypes) {
+    const counts = new Map();
+    (facetTypes || []).forEach(t => counts.set(String(t.value || '').trim().toLowerCase(), Number(t.count) || 0));
+    return DEVICE_TYPE_LIST.map(label => {
+        const key = label.toLowerCase();
+        return { value: key, label: label + ' (' + fmtListCount(counts.get(key) || 0) + ')' };
+    });
+}
 
 function kpiType(asset) {
     return (asset.deviceType || '').trim().toLowerCase();
@@ -2310,7 +2487,17 @@ window.openKpiModal = async function (category) {
     const modal = document.getElementById('kpi-modal');
     const tbody = document.getElementById('kpi-modal-body');
     const countEl = document.getElementById('kpi-count');
-    document.getElementById('kpi-modal-title').innerText = KPI_TITLES[category] || (category + ' Assets');
+    const scopeName = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All' ? ' — ' + window.currentOwnershipFilter : '';
+    document.getElementById('kpi-modal-title').innerText = (KPI_TITLES[category] || (category + ' Assets')) + scopeName;
+    if (!reopening) kpiState.sort = '';
+    kpiState.rental = null;
+
+    // Rental Charges box at the top: Rental tab only
+    const rentWrap = document.getElementById('kpi-filter-rent-wrap');
+    if (rentWrap) {
+        rentWrap.hidden = !kpiIsRental();
+        if (rentWrap.hidden) document.getElementById('kpi-filter-rent').value = '';
+    }
 
     const deviceFilter = document.getElementById('kpi-filter-device');
     if (deviceFilter) {
@@ -2340,7 +2527,7 @@ window.openKpiModal = async function (category) {
         kpiState.scopeTotal = f.total;
         if (deviceFilter && !deviceFilter.hidden) {
             const before = deviceFilter.value;
-            setSelectOptions(deviceFilter, 'All Device Types', f.deviceTypes || []);
+            setSelectOptions(deviceFilter, 'All Device Types', kpiDeviceOptions(f.deviceTypes));
             if (deviceFilter.value !== before) renderKpiRows();
         }
     }).catch(err => console.error('KPI filter options:', err));
@@ -2352,10 +2539,24 @@ function renderKpiHead() {
     const thead = document.getElementById('kpi-modal-thead');
     const category = kpiState.category;
     const isSoftware = category === 'Software';
+    const rental = kpiIsRental();
     const cols = ['Asset Tag', isSoftware ? 'Software License Key' : 'Serial/Key']
         .concat(isSoftware ? [] : ['Device Type'])
-        .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Employee Name', 'Emp ID', 'Manager Name', 'Actions']);
-    thead.innerHTML = '<tr>' + cols.map(c => '<th' + (c === 'Actions' ? ' style="text-align:center;"' : '') + '>' + c + '</th>').join('') + '</tr>';
+        .concat([isSoftware ? 'Software Name' : 'Make & Model', 'Assign Date', 'Valid Date', 'Remark', 'Status', 'Employee Name', 'Emp ID', 'Manager Name'])
+        .concat(rental ? ['Rental Charges'] : [])
+        .concat(['Actions']);
+    const sortIcon = kpiState.sort === 'rentalCharges' ? 'fa-arrow-up-short-wide'
+        : kpiState.sort === '-rentalCharges' ? 'fa-arrow-down-wide-short' : 'fa-sort';
+    const sortTip = kpiState.sort === 'rentalCharges' ? 'Sorted low to high — click for high to low'
+        : kpiState.sort === '-rentalCharges' ? 'Sorted high to low — click to clear' : 'Click to sort by Rental Charges';
+    thead.innerHTML = '<tr>' + cols.map(c => {
+        if (c === 'Actions') return '<th style="text-align:center;">Actions</th>';
+        if (c === 'Rental Charges') {
+            return '<th class="rent-col"><button type="button" class="th-sort' + (kpiState.sort ? ' active' : '') +
+                '" onclick="toggleKpiRentSort()" title="' + sortTip + '">Rental Charges (₹) <i class="fa-solid ' + sortIcon + '"></i></button></th>';
+        }
+        return '<th>' + c + '</th>';
+    }).join('') + '</tr>';
     return cols.length;
 }
 
@@ -2368,22 +2569,58 @@ function kpiFilterParams() {
         month: val('kpi-filter-month'),
         year: val('kpi-filter-year'),
         device: deviceEl && !deviceEl.hidden ? deviceEl.value : '',
-        q: val('kpi-filter-search').trim()
+        q: val('kpi-filter-search').trim(),
+        rent: kpiRentFilterValue()
     };
 }
 
+// Price typed in the Rental Charges box at the top -> "1500" (shortlists assets at that price).
+// Blank or not a price -> no price filter.
+function kpiRentFilterValue() {
+    const el = document.getElementById('kpi-filter-rent');
+    if (!el || !kpiIsRental()) return '';
+    const amount = parseRentalChargesInput(el.value);
+    const wrap = el.closest('.rent-input-wrap');
+    if (wrap) wrap.classList.toggle('is-error', amount === undefined && el.value.trim() !== '');
+    return typeof amount === 'number' ? String(amount) : '';
+}
+
+// Paging request = the filters + Rental Charges sort and total on the Rental tab
+function kpiPageParams() {
+    const params = kpiFilterParams();
+    if (kpiIsRental()) {
+        params.rentalTotal = '1';
+        if (kpiState.sort) params.sort = kpiState.sort;
+    }
+    return params;
+}
+
+window.toggleKpiRentSort = function () {
+    kpiState.sort = kpiState.sort === '' ? 'rentalCharges' : kpiState.sort === 'rentalCharges' ? '-rentalCharges' : '';
+    renderKpiHead();
+    renderKpiRows();
+};
+
 function kpiHasFilters() {
     const p = kpiFilterParams();
-    return !!(p.day || p.month || p.year || p.device || p.q);
+    return !!(p.day || p.month || p.year || p.device || p.q || p.rent);
 }
 
 function drawKpiCount() {
     const countEl = document.getElementById('kpi-count');
     if (!countEl) return;
     const total = kpiState.total;
-    countEl.innerHTML = !kpiHasFilters() || kpiState.scopeTotal == null
+    let html = !kpiHasFilters() || kpiState.scopeTotal == null
         ? '<strong>' + fmtListCount(total) + '</strong> records'
         : '<strong>' + fmtListCount(total) + '</strong> of ' + fmtListCount(kpiState.scopeTotal) + ' records';
+    // Rental tab: what these records cost, and how many still have no price typed in
+    if (kpiIsRental() && kpiState.rental) {
+        const missing = Math.max(total - kpiState.rental.priced, 0);
+        html += ' <span class="rent-total" title="Sum of Rental Charges for every record in this list (all pages)">' +
+            '<i class="fa-solid fa-indian-rupee-sign"></i> Total <strong>' + fmtRupees(kpiState.rental.sum) + '</strong>' +
+            (missing ? ' · <span class="rent-missing">' + fmtListCount(missing) + ' without price</span>' : '') + '</span>';
+    }
+    countEl.innerHTML = html;
 }
 
 // Any filter or search change: back to page 1
@@ -2404,9 +2641,10 @@ async function loadKpiPage() {
     tbody.style.opacity = '0.55';
 
     try {
-        const result = await fetchAssetPage(kpiFilterParams(), kpiState.page);
+        const result = await fetchAssetPage(kpiPageParams(), kpiState.page);
         if (requestId !== kpiState.requestId) return; // a newer card/filter/page superseded this load
-        Object.assign(kpiState, { page: result.page, total: result.total, pages: result.pages, rows: result.items, loadedOnce: true });
+        Object.assign(kpiState, { page: result.page, total: result.total, pages: result.pages, rows: result.items, loadedOnce: true,
+            rental: result.rentalCharges || null });
         drawKpiCount();
         renderListPager('kpi-pager', tbody, kpiState, 'records', (page) => {
             kpiState.page = page;
@@ -2429,6 +2667,12 @@ async function loadKpiPage() {
         const isSoftware = category === 'Software';
         const canEdit = kpiPermission('edit_asset');
         const canDelete = kpiPermission('delete_asset');
+        const rental = kpiIsRental();
+        // Price shown as text; it is entered on Add Asset / Edit
+        const rentCell = (a) => {
+            const amount = typeof a.rentalCharges === 'number' ? a.rentalCharges : null;
+            return '<td class="rent-col">' + (amount === null ? '<span class="rent-empty">—</span>' : '<span class="rent-amount">' + fmtRupees(amount) + '</span>') + '</td>';
+        };
         tbody.innerHTML = rows.map(a => {
             const id = reportsEsc(a._id);
             const makeModel = [a.make, a.model && a.model !== a.make ? a.model : ''].filter(Boolean).join(' ');
@@ -2444,6 +2688,7 @@ async function loadKpiPage() {
                 '<td class="cell-user"><i class="fa-solid fa-user-circle"></i>' + cell(a.assignedToName, 'Unassigned') + '</td>' +
                 '<td>' + cell(a.employeeId, '-') + '</td>' +
                 '<td>' + cell(a.vendorName, '-') + '</td>' +
+                (rental ? rentCell(a) : '') +
                 '<td style="text-align:center; white-space:nowrap;">' +
                 (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
                 (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
@@ -2485,10 +2730,32 @@ function bindKpiControls() {
             renderKpiRows();
         }
     });
-    KPI_FILTER_IDS.filter(id => id !== 'kpi-filter-search').forEach(id => {
+    KPI_FILTER_IDS.filter(id => id !== 'kpi-filter-search' && id !== 'kpi-filter-rent').forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('change', renderKpiRows);
     });
+
+    // Rental Charges box at the top: shortlist as you type (Enter = now, Esc = clear)
+    const rent = document.getElementById('kpi-filter-rent');
+    if (rent) {
+        let rentTimer = null;
+        rent.addEventListener('input', () => {
+            clearTimeout(rentTimer);
+            rentTimer = setTimeout(renderKpiRows, 400);
+        });
+        rent.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(rentTimer);
+                renderKpiRows();
+            } else if (e.key === 'Escape' && rent.value) {
+                e.preventDefault();
+                e.stopPropagation();
+                rent.value = '';
+                renderKpiRows();
+            }
+        });
+    }
 }
 
 function resetKpiFilterInputs() {
@@ -2518,6 +2785,8 @@ window.closeKpiModal = function () {
     kpiState.page = 1;
     kpiState.scopeTotal = null;
     kpiState.loadedOnce = false;
+    kpiState.sort = '';
+    kpiState.rental = null;
     resetKpiFilterInputs();
 };
 
@@ -2682,6 +2951,8 @@ window.openEditModal = async function (id) {
         setVal('edit-remark', asset.remark || '');
         // Same rule as the dashboard: anything that isn't Rental counts as VPEL
         setVal('edit-ownership', /rent/i.test(asset.ownership || '') ? 'Rental' : 'VPEL');
+        setVal('edit-rentalCharges', fmtRentalInput(asset.rentalCharges));
+        syncEditRentalField();
         // A status the list doesn't know is added as an option, so Save never silently changes it
         const statusSel = document.getElementById('edit-status');
         if (statusSel && asset.status && ![...statusSel.options].some(o => o.value === asset.status)) {
@@ -2703,6 +2974,22 @@ window.openEditModal = async function (id) {
         showToast('Failed to load asset details.', 'error');
     }
 }
+
+// Edit Asset: Rental Charges box only while Ownership is Rental
+function syncEditRentalField() {
+    const ownership = document.getElementById('edit-ownership');
+    const group = document.getElementById('edit-rentalChargesGroup');
+    if (ownership && group) group.hidden = ownership.value !== 'Rental';
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const ownership = document.getElementById('edit-ownership');
+    if (ownership) ownership.addEventListener('change', syncEditRentalField);
+    const input = document.getElementById('edit-rentalCharges');
+    if (input) input.addEventListener('blur', () => {
+        const amount = parseRentalChargesInput(input.value);
+        if (typeof amount === 'number') input.value = fmtRentalInput(amount);
+    });
+});
 
 window.submitEditForm = async function (e) {
     e.preventDefault();
@@ -2729,6 +3016,17 @@ window.submitEditForm = async function (e) {
     if (!updatedData.deviceType) {
         showToast('Device Type is required.', 'warning');
         return;
+    }
+    // Rental Charges: kept only for a Rental asset (the server clears it for VPEL)
+    if (updatedData.ownership === 'Rental') {
+        const rentInput = document.getElementById('edit-rentalCharges');
+        const amount = parseRentalChargesInput(rentInput ? rentInput.value : '');
+        if (amount === undefined) {
+            showToast('Rental Charges must be an amount, e.g. 1500 or 2450.50.', 'warning');
+            if (rentInput) rentInput.focus();
+            return;
+        }
+        updatedData.rentalCharges = amount;
     }
 
     try {
@@ -2914,7 +3212,7 @@ function downloadCsv(filename, headers, rows) {
 // KPI export and the PDF all carry the same columns in the same order — and that
 // order is exactly the Reports table on screen, so the file always matches the view.
 //   Asset Tag | Serial/Key | Device Type | Make & Model | Assign Date |
-//   Valid Date | Remark | Status | Employee Name | Employee ID | Manager Name | Ownership
+//   Valid Date | Remark | Status | Employee Name | Employee ID | Manager Name | Ownership | Rental Charges
 // The header names are also the ones the Excel importer understands, so a file
 // exported here can be edited and imported straight back in.
 // 'Make & Model' as one cell; the model is dropped when it only repeats the make
@@ -2941,7 +3239,10 @@ const ASSET_EXPORT_COLUMNS = [
     { header: 'Manager Name', type: 'text', value: a => a.vendorName || '' },
     // Ownership decides VPEL vs Rental on re-import. Legacy rows ('Owned', 'VIRTUOSO',
     // blank) are VPEL everywhere in the app, so they export as VPEL too.
-    { header: 'Ownership', type: 'ownership', value: a => (/rent/i.test(a.ownership || '') ? 'Rental' : 'VPEL') }
+    { header: 'Ownership', type: 'ownership', value: a => (/rent/i.test(a.ownership || '') ? 'Rental' : 'VPEL') },
+    // Rental assets only: a real number cell (Excel can sum / sort / filter it), blank otherwise.
+    // Import reads the same header back, so an edited price comes straight back in.
+    { header: 'Rental Charges', type: 'money', value: a => (/rent/i.test(a.ownership || '') && typeof a.rentalCharges === 'number' ? a.rentalCharges : '') }
 ];
 
 const exportHeaders = () => ASSET_EXPORT_COLUMNS.map(col => col.header);
@@ -2949,6 +3250,7 @@ const exportRow = (asset) => ASSET_EXPORT_COLUMNS.map(col => col.value(asset));
 // Anywhere a cell has to be plain text (CSV, PDF), dates print as dd/mm/yyyy
 const exportText = (value) => {
     if (value instanceof Date) return value.toLocaleDateString('en-GB');
+    if (typeof value === 'number') return value.toLocaleString('en-IN', { maximumFractionDigits: 2 });
     return value == null ? '' : String(value);
 };
 
@@ -2960,6 +3262,7 @@ const XL_HEADER_TEXT = 'FF1F2937'; // near-black
 const XL_GRID = 'FFD1D5DB';        // cell borders
 const XL_BAND = 'FFFFFBEA';        // soft cream band on every second row
 const XL_TEXT = 'FF1F2937';
+const XL_MONEY_FORMAT = '#,##0.00'; // Rental Charges: 1,500.00
 const XL_STATUS_COLORS = {
     'in use': 'FF15803D', 'in stock': 'FF1D4ED8', 'under repair': 'FFB45309',
     'returned': 'FF4B5563', 'lost': 'FFB91C1C', 'damaged': 'FFB91C1C', 'scrapped': 'FF7E22CE'
@@ -3021,7 +3324,9 @@ function downloadExcel(filename, sheetName, columns, rows) {
                     const raw = row[c];
                     sheet[XL.utils.encode_cell({ r, c })] = col.type === 'date' && raw instanceof Date
                         ? { t: 'n', v: excelSerial(raw), z: 'dd-mmm-yyyy' }
-                        : { t: 's', v: exportText(raw) };
+                        : col.type === 'money' && typeof raw === 'number'
+                            ? { t: 'n', v: raw, z: XL_MONEY_FORMAT }
+                            : { t: 's', v: exportText(raw) };
                 });
                 return;
             }
@@ -3040,6 +3345,9 @@ function downloadExcel(filename, sheetName, columns, rows) {
                 if (col.type === 'date' && raw instanceof Date) {
                     style.alignment.horizontal = 'center';
                     cell = { t: 'n', v: excelSerial(raw), z: 'dd-mmm-yyyy' };
+                } else if (col.type === 'money') {
+                    style.alignment.horizontal = 'right';
+                    cell = typeof raw === 'number' ? { t: 'n', v: raw, z: XL_MONEY_FORMAT } : { t: 's', v: '' };
                 } else {
                     const text = exportText(raw);
                     if (col.type === 'tag') style.font.bold = true;
@@ -3202,7 +3510,7 @@ window.exportReportsToPDF = async function () {
         styles: { fontSize: 8, cellPadding: 2.5, textColor: [31, 41, 55], valign: 'middle' },
         headStyles: { fillColor: [255, 212, 0], textColor: [31, 41, 55], fontStyle: 'bold', halign: 'center' },
         alternateRowStyles: { fillColor: [255, 251, 234] },
-        columnStyles: { 0: { fontStyle: 'bold' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 7: { halign: 'center' }, 11: { halign: 'center', fontStyle: 'bold' } },
+        columnStyles: { 0: { fontStyle: 'bold' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 7: { halign: 'center' }, 11: { halign: 'center', fontStyle: 'bold' }, 12: { halign: 'right' } },
         margin: { top: 35 }
     });
 

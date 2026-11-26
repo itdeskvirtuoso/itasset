@@ -198,7 +198,7 @@ const str = (value) => (typeof value === 'string' ? value.trim() : (typeof value
 
 // Builds one MongoDB filter from the query string of any list screen.
 //   ownership, category (KPI card), status, device (lower-case type), deviceType (exact, legacy),
-//   warranty (expired|expiring|valid|no-date), day, month, year, tz, q (search text)
+//   warranty (expired|expiring|valid|no-date), day, month, year, tz, q (search text), rent (Rental Charge)
 function buildAssetFilter(query = {}, now = new Date()) {
   const parts = [];
   const ownership = ownershipFilter(str(query.ownership));
@@ -215,6 +215,10 @@ function buildAssetFilter(query = {}, now = new Date()) {
 
   const device = deviceTypeClause(str(query.device));
   if (device) parts.push(device);
+
+  // rent=1500: only assets whose Rental Charge is exactly that price (the Rental pop-up shortlist)
+  const rent = str(query.rent) ? parseRentalCharges(str(query.rent)) : null;
+  if (typeof rent === 'number') parts.push({ rentalCharges: rent });
 
   const warranty = WARRANTY_KINDS.includes(str(query.warranty)) ? warrantyClause(str(query.warranty), now) : null;
   if (warranty) parts.push(warranty);
@@ -241,6 +245,42 @@ function pageParams(query = {}) {
 // Newest first; _id breaks ties so paging never repeats or skips a row
 const LIST_SORT = { createdAt: -1, _id: -1 };
 
+// ---------------------------------------------------------------------------
+// Rental Charges
+// ---------------------------------------------------------------------------
+
+// Amount typed by a user or found in an Excel cell -> number of rupees.
+//   1500 -> 1500 | "₹ 1,500/-" -> 1500 | "Rs. 2,450.50 per month" -> 2450.5 | "INR 900" -> 900
+//   "" / null / "NA" / "-" -> null (not set)
+//   anything else with no number in it (e.g. "free", "abc") -> undefined (invalid)
+//   negative amounts -> undefined (invalid)
+const MAX_RENTAL_CHARGES = 1e12;
+function parseRentalCharges(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || value > MAX_RENTAL_CHARGES) return undefined;
+    return Math.round(value * 100) / 100;
+  }
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!text || /^(na|n\/a|nil|none|-+)$/i.test(text)) return null;
+  if (/(^|[^\d])-\s*\d/.test(text)) return undefined; // "-500" / "Rs -500" is not a rent ("1500/-" is fine)
+  // First amount in the text. "Rs.1500" is 1500 (the dot after Rs is not a decimal point); ".5" is 0.5.
+  const match = text.replace(/,/g, '').match(/(\d+(?:\.\d+)?)|(?:^|\s)(\.\d+)/);
+  if (!match) return undefined;
+  const n = Number(match[1] || match[2]);
+  if (!Number.isFinite(n) || n > MAX_RENTAL_CHARGES) return undefined;
+  return Math.round(n * 100) / 100;
+}
+
+// List sort. Default: newest first. ?sort=rentalCharges (low -> high) or ?sort=-rentalCharges
+// (high -> low); assets with no charge entered always go last, so a shortlist starts with real prices.
+const RENTAL_SORTS = { rentalCharges: 1, '-rentalCharges': -1 };
+function rentalSortDirection(query = {}) {
+  const key = str(query.sort);
+  return Object.prototype.hasOwnProperty.call(RENTAL_SORTS, key) ? RENTAL_SORTS[key] : 0;
+}
+
 // "laptop" -> "Laptop" (how the device dropdowns have always labelled a type)
 function deviceTypeLabel(key) {
   return key.charAt(0).toUpperCase() + key.slice(1);
@@ -266,5 +306,7 @@ module.exports = {
   buildAssetFilter,
   pageParams,
   deviceTypeLabel,
-  escapeRegex
+  escapeRegex,
+  parseRentalCharges,
+  rentalSortDirection
 };

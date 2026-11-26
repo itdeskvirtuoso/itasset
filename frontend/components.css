@@ -1767,3 +1767,261 @@
         transform: none;
     }
 }
+
+/* ── 11. Dashboard card pop-up: big frame, everything visible ──
+   The pop-up fills the screen (96% wide, 92% tall) instead of a 1100px box, so all
+   columns fit without squeezing. The table scrolls inside the frame with its header
+   pinned; filters stay on top and the pager stays at the bottom. */
+.modal-content.size-full {
+    width: 96%;
+    max-width: 1680px;
+    height: calc(92vh / var(--app-zoom));
+    max-height: calc(92vh / var(--app-zoom));
+}
+
+#kpi-modal .modal-header {
+    padding: 16px 24px;
+}
+
+#kpi-modal .modal-header h2 {
+    font-size: 1.3rem;
+}
+
+#kpi-modal .filter-toolbar {
+    padding: 12px 24px;
+    flex: 0 0 auto;
+}
+
+#kpi-modal .filter-toolbar select,
+#kpi-modal .filter-toolbar input {
+    padding: 8px 12px !important;
+    font-size: .85rem !important;
+}
+
+#kpi-modal #kpi-filter-device {
+    min-width: 210px;
+}
+
+#kpi-modal .modal-body.flush {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#kpi-modal .table-responsive {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+#kpi-modal .list-pager {
+    flex: 0 0 auto;
+}
+
+#kpi-modal .data-table {
+    min-width: 1100px;
+}
+
+#kpi-modal .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc !important;
+    font-size: .68rem !important;
+    padding: 11px 14px !important;
+    white-space: nowrap;
+}
+
+#kpi-modal .data-table td {
+    font-size: .85rem;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+/* Edit Asset: wider form, three fields per row */
+.modal-content.size-form {
+    width: 94%;
+    max-width: 980px;
+    max-height: calc(92vh / var(--app-zoom));
+}
+
+.form-grid.three-col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+    .form-grid.three-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .modal-content.size-full {
+        width: 100%;
+        height: calc(96vh / var(--app-zoom));
+        max-height: calc(96vh / var(--app-zoom));
+    }
+
+    .form-grid.three-col {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ── 12. Rental Charges ── */
+/* .form-group is display:flex, which would beat the plain [hidden] attribute */
+.rent-field[hidden] {
+    display: none !important;
+}
+
+.rent-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.rent-input-wrap .rent-prefix {
+    position: absolute;
+    left: 11px;
+    font-weight: 700;
+    color: #c2410c;
+    pointer-events: none;
+}
+
+.rent-input-wrap input {
+    width: 100%;
+    padding-left: 28px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Rental Charges column: heading and price both centred, price as a pill */
+#kpi-modal .rent-col,
+#reports-table .rent-col {
+    min-width: 150px;
+    text-align: center !important;
+    white-space: nowrap;
+}
+
+.rent-amount {
+    display: inline-block;
+    min-width: 92px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Actions: edit + delete side by side, never stacked */
+#reports-table .actions-col,
+#kpi-modal td:last-child,
+#kpi-modal th:last-child {
+    text-align: center !important;
+    white-space: nowrap;
+    min-width: 96px;
+}
+
+#reports-table .actions-col .icon-action,
+#kpi-modal td:last-child .icon-action {
+    margin: 0 4px;
+}
+
+/* Rental Charges shortlist box (Rental card pop-ups and Reports, Rental tab only) */
+#kpi-filters [hidden],
+#reports-filters [hidden],
+#reports-table [hidden] {
+    display: none !important;
+}
+
+.rent-filter {
+    flex: 0 0 auto;
+}
+
+.filter-toolbar .rent-filter input {
+    width: 250px !important;
+    padding-left: 28px !important;
+    border: 1.5px solid #fdba74;
+    background: #fff7ed;
+    font-weight: 600;
+}
+
+.filter-toolbar .rent-filter input::placeholder {
+    font-weight: 400;
+}
+
+.filter-toolbar .rent-filter input:focus {
+    outline: none;
+    background: #fff;
+    border-color: #ea580c;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, .15);
+}
+
+.filter-toolbar .rent-filter.is-error input {
+    border-color: #dc2626;
+    background: #fee2e2;
+}
+
+.rent-empty {
+    color: var(--ink-mute);
+}
+
+.th-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.th-sort:hover,
+.th-sort.active {
+    color: var(--brand);
+}
+
+.rent-total {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    white-space: nowrap;
+}
+
+.rent-total .rent-missing {
+    color: #b45309;
+    font-weight: 500;
+}
+
+/* keeps room for the ₹ sign (out-ranks `#kpi-modal .filter-toolbar input`) */
+#kpi-modal .filter-toolbar .rent-filter input {
+    padding-left: 28px !important;
+}
+
+/* Dashboard Total card on the Rental tab: total Rental Charges as a pill on its own line */
+.kpi-sub .kpi-rent {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+
+.kpi-sub .kpi-rent .rent-amount {
+    min-width: 0;
+    padding: 2px 12px;
+    font-size: .85rem;
+}

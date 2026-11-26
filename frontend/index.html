@@ -25,8 +25,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=31">
-    <link rel="stylesheet" href="components.css?v=26">
+    <link rel="stylesheet" href="styles.css?v=32">
+    <link rel="stylesheet" href="components.css?v=30">
 </head>
 
 <body class="app-body">
@@ -389,6 +389,17 @@
                                                     <label>Model</label>
                                                     <input type="text" id="model" placeholder="Latitude 5430">
                                                 </div>
+                                                <!-- Rental only: shown while Ownership is Rental (the Rental tab starts
+                                                     the form as Rental). main.js syncAddAssetRentalField() -->
+                                                <div class="form-group rent-field" id="rentalChargesGroup" hidden>
+                                                    <label for="rentalCharges">Rental Charges (₹)</label>
+                                                    <div class="rent-input-wrap">
+                                                        <span class="rent-prefix" aria-hidden="true">₹</span>
+                                                        <input type="text" id="rentalCharges" inputmode="decimal"
+                                                            autocomplete="off" placeholder="Enter price, e.g. 1500">
+                                                    </div>
+                                                    <small class="field-hint">Rent amount for this asset, typed manually</small>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -649,6 +660,14 @@
                                 </div>
 
                                 <div id="reports-filters" class="filter-toolbar inventory-toolbar">
+                                    <!-- Rental tab only: type a price to shortlist the assets rented at that price -->
+                                    <div class="rent-input-wrap rent-filter" id="reports-filter-rent-wrap" hidden>
+                                        <span class="rent-prefix" aria-hidden="true">₹</span>
+                                        <input type="text" id="reports-filter-rent" class="form-control" inputmode="decimal"
+                                            autocomplete="off" placeholder="Rental Charges — enter price"
+                                            aria-label="Shortlist by Rental Charges"
+                                            title="Type a price (e.g. 1500) to show only the assets with that Rental Charge. Esc clears.">
+                                    </div>
                                     <!-- Instant search (main.js renderReports); "/" focuses, Esc clears -->
                                     <div class="inventory-search" role="search">
                                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -722,7 +741,8 @@
                                                     <th>Employee Name</th>
                                                     <th>Employee ID</th>
                                                     <th>Manager Name</th>
-                                                    <th>Actions</th>
+                                                    <th class="rent-col" id="reports-rent-th" hidden>Rental Charges (₹)</th>
+                                                    <th class="actions-col">Actions</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="reports-table-body">
@@ -870,11 +890,11 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=27"></script>
+    <script src="main.js?v=31"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">
-        <div class="modal-content size-wide">
+        <div class="modal-content size-full">
             <div class="modal-header">
                 <h2 id="kpi-modal-title">
                     Assets
@@ -883,6 +903,13 @@
             </div>
 
             <div id="kpi-filters" class="filter-toolbar">
+                <!-- Rental tab only: type a price to shortlist the assets rented at that price -->
+                <div class="rent-input-wrap rent-filter" id="kpi-filter-rent-wrap" hidden>
+                    <span class="rent-prefix" aria-hidden="true">₹</span>
+                    <input type="text" id="kpi-filter-rent" class="form-control" inputmode="decimal" autocomplete="off"
+                        placeholder="Rental Charges — enter price" aria-label="Shortlist by Rental Charges"
+                        title="Type a price (e.g. 1500) to show only the assets with that Rental Charge. Esc clears.">
+                </div>
                 <div class="filter-toolbar-label"><i class="fa-solid fa-filter"></i> Filters:</div>
                 <select id="kpi-filter-day" class="form-control">
                     <option value="">Day</option>
@@ -958,7 +985,7 @@
 
     <!-- Edit Asset Modal -->
     <div id="edit-asset-modal" class="modal aurora-modal">
-        <div class="modal-content size-md">
+        <div class="modal-content size-form">
             <div class="modal-header">
                 <h2><i class="fa-solid fa-pen-to-square"></i> Edit Asset</h2>
                 <span class="close" onclick="closeEditModal()">&times;</span>
@@ -968,7 +995,7 @@
                 <div class="modal-body">
                     <input type="hidden" id="edit-asset-id">
                     <!-- Same fields, same order as the Excel report / import template -->
-                    <div class="form-grid two-col">
+                    <div class="form-grid three-col">
                         <div class="form-group">
                             <label>Asset Tag *</label>
                             <input type="text" id="edit-assetTagNumber" required>
@@ -984,12 +1011,9 @@
                             <datalist id="edit-deviceType-list">
                                 <option value="Laptop"></option>
                                 <option value="Desktop"></option>
-                                <option value="Monitor"></option>
                                 <option value="Server"></option>
                                 <option value="Printer"></option>
-                                <option value="Keyboard"></option>
-                                <option value="Mouse"></option>
-                                <option value="Networking Device"></option>
+                                <option value="Monitor"></option>
                                 <option value="Software"></option>
                             </datalist>
                         </div>
@@ -1043,6 +1067,15 @@
                                 <option value="VPEL">VPEL</option>
                                 <option value="Rental">Rental</option>
                             </select>
+                        </div>
+                        <!-- Shown only while Ownership is Rental -->
+                        <div class="form-group rent-field" id="edit-rentalChargesGroup" hidden>
+                            <label for="edit-rentalCharges">Rental Charges (₹)</label>
+                            <div class="rent-input-wrap">
+                                <span class="rent-prefix" aria-hidden="true">₹</span>
+                                <input type="text" id="edit-rentalCharges" inputmode="decimal" autocomplete="off"
+                                    placeholder="Enter price, e.g. 1500">
+                            </div>
                         </div>
                         <div class="form-group" style="display: none;">
                             <label>Assigned By</label>

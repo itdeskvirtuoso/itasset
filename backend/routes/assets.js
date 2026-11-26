@@ -8,7 +8,8 @@ const auth = require('../middleware/auth');
 const checkPermission = require('../middleware/roleCheck');
 const { toStr, pick, sendError } = require('../utils/security');
 const {
-  ownershipFilter, buildAssetFilter, pageParams, categoryClause, warrantyClause, LIST_SORT, deviceTypeLabel
+  ownershipFilter, buildAssetFilter, pageParams, categoryClause, warrantyClause, LIST_SORT, deviceTypeLabel,
+  parseRentalCharges, rentalSortDirection
 } = require('../utils/assetQuery');
 
 router.use(auth);
@@ -17,8 +18,35 @@ router.use(auth);
 const ASSET_FIELDS = [
   'assetTagNumber', 'serialNumber', 'deviceType', 'make', 'softwareCategory', 'model',
   'processor', 'generation', 'ram', 'storage', 'os', 'macAddress', 'ownership', 'vendorName',
-  'purchaseDate', 'warrantyEndDate', 'status', 'assignedToName', 'employeeId', 'assignedBy', 'remark'
+  'purchaseDate', 'warrantyEndDate', 'status', 'assignedToName', 'employeeId', 'assignedBy', 'remark',
+  'rentalCharges'
 ];
+
+// Whitelisted body for create/update, with Rental Charges cleaned up:
+//   "₹ 1,500/-" -> 1500, blank -> null, junk -> a 400 the user can fix.
+// Only Rental assets carry a charge: saving an asset as VPEL clears it.
+function assetBody(body) {
+  const data = pick(body, ASSET_FIELDS);
+  if (Object.prototype.hasOwnProperty.call(data, 'rentalCharges')) {
+    const amount = parseRentalCharges(data.rentalCharges);
+    if (amount === undefined) {
+      const err = new Error('Rental Charges must be an amount, e.g. 1500 or 2450.50.');
+      err.status = 400;
+      throw err;
+    }
+    data.rentalCharges = amount;
+  }
+  if (Object.prototype.hasOwnProperty.call(data, 'ownership') && !/rent/i.test(String(data.ownership || ''))) {
+    data.rentalCharges = null;
+  }
+  return data;
+}
+
+// assetBody() errors are the user's to fix; everything else goes through sendError()
+function sendAssetError(res, err, context) {
+  if (err && err.status === 400) return res.status(400).json({ message: err.message });
+  return sendError(res, err, context);
+}
 
 // Kept in memory and parsed straight from the buffer: no temp files to clean up,
 // and the uploaded file name never touches a disk path
@@ -165,6 +193,14 @@ function mapRowToAsset(row, sheetDeviceType) {
   const assignedBy = findColumnValue(row, ['assignedby', 'admin', 'givenby']) || '';
   const softwareCategory = findColumnValue(row, ['softwarecategory', 'category', 'softwaretype']) || '';
   const remark = findColumnValue(row, ['remark', 'remarks', 'notes', 'note']) || '';
+  // Rental Charges: "Rental Charges", "Rent", "Monthly Rent", "Rent Amount", "Rental Cost" ...
+  // A plain "Rental" column is NOT matched - in older sheets that is the VPEL/Rental flag.
+  const rentalRaw = findColumnValue(row,
+    ['rentalcharges', 'rentalcharge', 'rentcharges', 'rentcharge', 'rent', 'monthlyrent', 'rentamount',
+      'rentalamount', 'rentalcost', 'rentalprice', 'rentpermonth', 'rentalpermonth'],
+    ['rentalcharge', 'rentcharge', 'monthlyrent', 'rentamount', 'rentalamount', 'rentalcost', 'rentalprice', 'rentpermonth']);
+  const parsedRental = parseRentalCharges(rentalRaw);
+  const rentalCharges = parsedRental === undefined ? null : parsedRental;
 
   // Parse dates
   const purchaseDate = parseExcelDate(findColumnValue(row, ['purchasedate', 'dateofpurchase', 'purchaseon', 'start', 'assigndate']), false);
@@ -204,7 +240,8 @@ function mapRowToAsset(row, sheetDeviceType) {
     ram: String(ram).trim(),
     storage: String(storage).trim(),
     os: String(os).trim(),
-    ownership: mapOwnership(ownership),
+    // A row with a Rental Charge but no ownership written is a rented asset
+    ownership: String(ownership).trim() ? mapOwnership(ownership) : (rentalCharges !== null ? 'Rental' : 'VPEL'),
     vendorName: String(vendorName).trim(),
     purchaseDate,
     warrantyEndDate,
@@ -213,7 +250,8 @@ function mapRowToAsset(row, sheetDeviceType) {
     employeeId: String(employeeId).trim(),
     assignedBy: String(assignedBy).trim(),
     softwareCategory: String(softwareCategory).trim(),
-    remark: String(remark).trim()
+    remark: String(remark).trim(),
+    rentalCharges
   };
 }
 
@@ -301,6 +339,7 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
       const sheetSkippedReasons = [];
       for (const row of rows) {
         const asset = mapRowToAsset(row, sheetDeviceType);
+        if (asset.ownership !== 'Rental') asset.rentalCharges = null; // only Rental assets carry a charge
 
         // Auto-generate missing asset tags (required by DB schema)
         const tag = asset.assetTagNumber;
@@ -371,11 +410,37 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
       }
     }
 
+    // Rental Charges for assets that are ALREADY in the register. The inserts above skip an
+    // existing Asset Tag as a duplicate, so a register exported, priced in Excel and imported
+    // back would otherwise lose every price. Here each Rental row that carries a price sets
+    // that price on the asset with the same tag (nothing else on it changes; a blank price
+    // never clears one). Rows just inserted already have their price, so they count as unchanged.
+    const priced = new Map(); // tag -> price (the last row for a tag wins, like Excel reads top-down)
+    allAssets.forEach((a) => {
+      if (a.ownership === 'Rental' && typeof a.rentalCharges === 'number' && a.assetTagNumber) {
+        priced.set(a.assetTagNumber, a.rentalCharges);
+      }
+    });
+    let rentalUpdated = 0;
+    const pricedOps = [...priced.entries()].map(([tag, price]) => ({
+      updateOne: {
+        filter: { assetTagNumber: tag },
+        update: { $set: { rentalCharges: price, ownership: 'Rental' } }
+      }
+    }));
+    for (let start = 0; start < pricedOps.length; start += IMPORT_BATCH) {
+      const result = await Asset.bulkWrite(pricedOps.slice(start, start + IMPORT_BATCH), { ordered: false });
+      rentalUpdated += result.modifiedCount || 0;
+    }
+
     res.json({
-      message: `Import complete! ${imported} assets imported, ${skipped} duplicates skipped, ${failed} failed.`,
+      message: `Import complete! ${imported} assets imported, ${skipped} duplicates skipped, ${failed} failed.` +
+        (priced.size ? ` Rental Charges: ${priced.size} priced rows read, ${rentalUpdated} prices changed in the database.` : ''),
       imported,
       skipped,
       failed,
+      rentalUpdated,
+      rentalPriced: priced.size,
       totalProcessed: allAssets.length,
       sheetResults,
       errors: errors.length > 0 ? errors : undefined
@@ -426,23 +491,54 @@ router.get('/search', async (req, res) => {
 
 // Fields the list screens show (keeps each page small)
 const LIST_FIELDS = 'assetTagNumber serialNumber deviceType make model softwareCategory purchaseDate warrantyEndDate ' +
-  'remark status assignedToName employeeId vendorName ownership createdAt updatedAt';
+  'remark status assignedToName employeeId vendorName ownership rentalCharges createdAt updatedAt';
+const LIST_PROJECTION = Object.fromEntries(LIST_FIELDS.split(' ').map((f) => [f, 1]));
+
+// Sum of Rental Charges behind a list (the Rental card pop-ups show it next to the count)
+async function rentalChargesSummary(filter) {
+  const [row] = await Asset.aggregate([
+    { $match: filter },
+    { $group: {
+      _id: null,
+      sum: { $sum: { $ifNull: ['$rentalCharges', 0] } },
+      priced: { $sum: { $cond: [{ $isNumber: '$rentalCharges' }, 1, 0] } }
+    } }
+  ]);
+  return { sum: row ? Math.round(row.sum * 100) / 100 : 0, priced: row ? row.priced : 0 };
+}
 
 // GET assets.
 //   With ?page= (or ?limit=): one page, filtered on the server ->
 //     { items, total, page, limit, pages }
 //   Filters: ownership, category, status, device, warranty, day, month, year, tz, q (see utils/assetQuery.js)
+//   sort=rentalCharges | -rentalCharges: by Rental Charges (blanks last); default newest first
+//   rentalTotal=1: also returns rentalCharges { sum, priced } for the whole filtered set
 //   Without paging params: the old full list, kept only so an old browser tab keeps working.
 router.get('/', async (req, res) => {
   try {
     if (req.query.page !== undefined || req.query.limit !== undefined) {
       const filter = buildAssetFilter(req.query);
       const { page, limit, skip } = pageParams(req.query);
-      const [total, items] = await Promise.all([
+      const direction = rentalSortDirection(req.query);
+      const pageQuery = direction
+        // Blank charges sort after every real amount in both directions
+        ? Asset.aggregate([
+          { $match: filter },
+          { $addFields: { _rentKey: { $ifNull: ['$rentalCharges', direction === 1 ? Number.MAX_SAFE_INTEGER : -1] } } },
+          { $sort: { _rentKey: direction, createdAt: -1, _id: -1 } },
+          { $skip: skip },
+          { $limit: limit },
+          { $project: LIST_PROJECTION }
+        ])
+        : Asset.find(filter).sort(LIST_SORT).skip(skip).limit(limit).select(LIST_FIELDS).lean();
+      const [total, items, rentalCharges] = await Promise.all([
         Asset.countDocuments(filter),
-        Asset.find(filter).sort(LIST_SORT).skip(skip).limit(limit).select(LIST_FIELDS).lean()
+        pageQuery,
+        req.query.rentalTotal === '1' ? rentalChargesSummary(filter) : null
       ]);
-      return res.json({ items, total, page, limit, pages: Math.max(Math.ceil(total / limit), 1) });
+      const body = { items, total, page, limit, pages: Math.max(Math.ceil(total / limit), 1) };
+      if (rentalCharges) body.rentalCharges = rentalCharges;
+      return res.json(body);
     }
 
     const filters = {};
@@ -471,15 +567,14 @@ router.get('/facets', async (req, res) => {
       Asset.countDocuments(match),
       Asset.aggregate([
         { $match: match },
-        { $group: { _id: { $toLower: { $trim: { input: { $toString: { $ifNull: ['$deviceType', ''] } } } } } } }
+        { $group: { _id: { $toLower: { $trim: { input: { $toString: { $ifNull: ['$deviceType', ''] } } } } }, count: { $sum: 1 } } }
       ]),
       Asset.distinct('status', match)
     ]);
 
     const deviceTypes = typeGroups
-      .map((g) => g._id)
-      .filter((key) => typeof key === 'string' && key)
-      .map((key) => ({ value: key, label: deviceTypeLabel(key) }))
+      .filter((g) => typeof g._id === 'string' && g._id)
+      .map((g) => ({ value: g._id, label: deviceTypeLabel(g._id), count: g.count }))
       .sort((a, b) => a.label.localeCompare(b.label));
 
     res.json({ total, deviceTypes, statuses: statuses.filter(Boolean) });
@@ -511,7 +606,7 @@ router.get('/warranty-stats', async (req, res) => {
 // Streamed straight from a database cursor, so even 1 lakh rows never sit in server memory
 // all at once and other users' requests keep being answered while it runs.
 const EXPORT_FIELDS = 'assetTagNumber serialNumber deviceType make model purchaseDate warrantyEndDate ' +
-  'remark status assignedToName employeeId vendorName ownership';
+  'remark status assignedToName employeeId vendorName ownership rentalCharges';
 
 router.get('/export', async (req, res) => {
   const filter = buildAssetFilter(req.query);
@@ -553,6 +648,8 @@ router.get('/dashboard-stats', async (req, res) => {
       Asset.countDocuments({ ownership: 'Rental' })
     ]);
     const ownershipCounts = { total: ownedTotal, rental: rentalTotal, vpel: ownedTotal - rentalTotal };
+    // Rental Charges of every Rental asset in the selected scope (0 on the VPEL tab)
+    const rentalCharges = await rentalChargesSummary({ $and: [baseFilter, { ownership: 'Rental' }] });
 
     // Aggregations for charts. Every bucket also carries its Rental count, so the dashboard
     // can show the VPEL + Rental split behind each number. The split uses exactly the same
@@ -655,7 +752,9 @@ router.get('/dashboard-stats', async (req, res) => {
         inUseRental,
         inUseVpel: inUse - inUseRental,
         inStockRental,
-        inStockVpel: inStock - inStockRental
+        inStockVpel: inStock - inStockRental,
+        rentalChargesTotal: rentalCharges.sum,
+        rentalChargesPriced: rentalCharges.priced
       },
       ownershipCounts,
       charts: {
@@ -686,10 +785,10 @@ router.get('/:id', async (req, res) => {
 // POST new asset
 router.post('/', checkPermission('assets.html'), async (req, res) => {
   try {
-    const newAsset = await Asset.create(pick(req.body, ASSET_FIELDS));
+    const newAsset = await Asset.create(assetBody(req.body));
     res.status(201).json(newAsset);
   } catch (err) {
-    sendError(res, err, 'assets/create');
+    sendAssetError(res, err, 'assets/create');
   }
 });
 
@@ -697,15 +796,23 @@ router.post('/', checkPermission('assets.html'), async (req, res) => {
 router.put('/:id', checkPermission('edit_asset'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid asset id.' });
-    const updatedAsset = await Asset.findByIdAndUpdate(
-      req.params.id,
-      { $set: pick(req.body, ASSET_FIELDS) },
+    const data = assetBody(req.body);
+    // A charge sent on its own (the Rental pop-up's price box) may only land on a Rental asset
+    const chargeOnly = data.rentalCharges != null && !Object.prototype.hasOwnProperty.call(data, 'ownership');
+    const updatedAsset = await Asset.findOneAndUpdate(
+      chargeOnly ? { _id: req.params.id, ownership: 'Rental' } : { _id: req.params.id },
+      { $set: data },
       { new: true, runValidators: true }
     );
-    if (!updatedAsset) return res.status(404).json({ message: 'Asset not found' });
+    if (!updatedAsset) {
+      if (chargeOnly && await Asset.exists({ _id: req.params.id })) {
+        return res.status(400).json({ message: 'Rental Charges can only be set on a Rental asset. Change its Ownership to Rental first.' });
+      }
+      return res.status(404).json({ message: 'Asset not found' });
+    }
     res.json(updatedAsset);
   } catch (err) {
-    sendError(res, err, 'assets/update');
+    sendAssetError(res, err, 'assets/update');
   }
 });
 
