@@ -85,14 +85,66 @@ function deviceTypeClause(names) {
   return { deviceType: new RegExp('^\\s*(?:' + list.map(escapeRegex).join('|') + ')\\s*$', 'i') };
 }
 
+// ---------------------------------------------------------------------------
+// Device types: one name per type
+// ---------------------------------------------------------------------------
+
+// The types the Add Asset form offers, each with the other spellings that mean the same thing
+// (old imports, sheet names, hand-typed Edit values). Saving always stores the first name,
+// and every filter / count treats all the spellings of a type as that one type.
+const DEVICE_TYPES = {
+  'Laptop': ['laptop', 'laptops'],
+  'Desktop': ['desktop', 'desktops', 'desktop pc', 'desktop computer', 'desktop computers'],
+  'Server': ['server', 'servers'],
+  'Printer': ['printer', 'printers'],
+  'Monitor': ['monitor', 'monitors'],
+  'Software': ['software', 'softwares'],
+  'Networking Device': ['networking device', 'networking devices', 'network device', 'network devices',
+    'networking', 'network', 'networking equipment', 'network equipment']
+};
+// Types that only VPEL owns: a Rental asset can never be one of these
+const VPEL_ONLY_TYPES = ['Networking Device'];
+
+const ALIAS_TO_TYPE = new Map();
+Object.keys(DEVICE_TYPES).forEach((type) => DEVICE_TYPES[type].forEach((alias) => ALIAS_TO_TYPE.set(alias, type)));
+
+// " desktops " -> "Desktop", "Network Devices" -> "Networking Device", "UPS" -> "UPS" (unknown types kept as typed)
+const normalizeTypeKey = (value) => String(value == null ? '' : value).trim().replace(/\s+/g, ' ').toLowerCase();
+function canonicalDeviceType(value) {
+  const text = String(value == null ? '' : value).trim().replace(/\s+/g, ' ');
+  return ALIAS_TO_TYPE.get(text.toLowerCase()) || text;
+}
+
+// Every spelling of the type a name belongs to ("monitors" -> ['monitor', 'monitors'])
+function deviceTypeAliases(value) {
+  const key = normalizeTypeKey(value);
+  if (!key) return [];
+  const type = ALIAS_TO_TYPE.get(key);
+  return type ? DEVICE_TYPES[type].slice() : [key];
+}
+
+const isRentalOwnership = (value) => /rent/i.test(String(value || ''));
+const isVpelOnlyType = (value) => VPEL_ONLY_TYPES.includes(canonicalDeviceType(value));
+
+// The one ownership rule on device types: networking devices are VPEL's, never Rental.
+// Returns the message to show, or null when the pair is fine.
+function ownershipTypeError(deviceType, ownership) {
+  if (isRentalOwnership(ownership) && isVpelOnlyType(deviceType)) {
+    return `${canonicalDeviceType(deviceType)} cannot be a Rental asset - networking devices are VPEL only.`;
+  }
+  return null;
+}
+
 // The dashboard KPI cards
 const KPI_CATEGORIES = {
   'Total': () => null,
   'In Use': () => ({ status: 'In Use' }),
   'In Stock': () => ({ status: 'In Stock' }),
-  'Software': () => deviceTypeClause('software'),
-  'Monitors': () => deviceTypeClause(['monitor', 'monitors']),
-  'Printers': () => deviceTypeClause(['printer', 'printers'])
+  'Desktops': () => deviceTypeClause(DEVICE_TYPES['Desktop']),
+  'Software': () => deviceTypeClause(DEVICE_TYPES['Software']),
+  'Monitors': () => deviceTypeClause(DEVICE_TYPES['Monitor']),
+  'Printers': () => deviceTypeClause(DEVICE_TYPES['Printer']),
+  'Networking': () => deviceTypeClause(DEVICE_TYPES['Networking Device'])
 };
 
 function categoryClause(category) {
@@ -213,7 +265,8 @@ function buildAssetFilter(query = {}, now = new Date()) {
   const legacyType = str(query.deviceType);
   if (legacyType) parts.push({ deviceType: legacyType });
 
-  const device = deviceTypeClause(str(query.device));
+  // device=monitor also finds rows saved as "Monitors": every spelling of the type
+  const device = deviceTypeClause(deviceTypeAliases(str(query.device)));
   if (device) parts.push(device);
 
   // rent=1500: only assets whose Rental Charge is exactly that price (the Rental pop-up shortlist)
@@ -281,8 +334,11 @@ function rentalSortDirection(query = {}) {
   return Object.prototype.hasOwnProperty.call(RENTAL_SORTS, key) ? RENTAL_SORTS[key] : 0;
 }
 
-// "laptop" -> "Laptop" (how the device dropdowns have always labelled a type)
+// "laptop" -> "Laptop" (how the device dropdowns have always labelled a type);
+// a known spelling gets its type's own name ("networking devices" -> "Networking Device")
 function deviceTypeLabel(key) {
+  const type = ALIAS_TO_TYPE.get(normalizeTypeKey(key));
+  if (type) return type;
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
@@ -290,6 +346,8 @@ module.exports = {
   SEARCH_FIELDS,
   SEARCH_KEYS,
   KPI_CATEGORIES,
+  DEVICE_TYPES,
+  VPEL_ONLY_TYPES,
   WARRANTY_KINDS,
   LIST_SORT,
   DEFAULT_TIME_ZONE,
@@ -306,6 +364,11 @@ module.exports = {
   buildAssetFilter,
   pageParams,
   deviceTypeLabel,
+  canonicalDeviceType,
+  deviceTypeAliases,
+  isVpelOnlyType,
+  isRentalOwnership,
+  ownershipTypeError,
   escapeRegex,
   parseRentalCharges,
   rentalSortDirection

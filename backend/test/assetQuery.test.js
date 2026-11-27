@@ -24,8 +24,8 @@ let seed = 42;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
 
-const TYPES = ['Laptop', ' LAPTOP ', 'laptop', 'Desktop', 'Monitor', 'monitors', 'MONITOR', 'Printer', 'printers',
-  'Software', 'software ', 'Server', 'Networking Device', 'UPS', '', null, undefined, 'NA'];
+const TYPES = ['Laptop', ' LAPTOP ', 'laptop', 'Desktop', 'DESKTOP', 'Desktops', 'Monitor', 'monitors', 'MONITOR', 'Printer', 'printers',
+  'Software', 'software ', 'Server', 'Networking Device', 'Networking Devices', ' network device', 'NETWORK', 'UPS', '', null, undefined, 'NA'];
 const STATUSES = ['In Use', 'In Stock', 'Under Repair', 'Lost', 'Damaged', 'Returned', 'Scrapped'];
 const OWNERS = ['VPEL', 'Rental', 'Owned', 'VIRTUOSO', '', undefined];
 const NAMES = ['Rahul Sharma', 'Priya Patil', 'amit kulkarni', 'Sneha-Joshi', 'Vikas.Deshmukh', 'Ráhul Verma', '', undefined];
@@ -114,14 +114,25 @@ function getWarrantyStatus(asset, now) {
   if (expiry <= new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)) return 'expiring';
   return 'valid';
 }
-const kpiType = (a) => (a.deviceType || '').trim().toLowerCase();
+const kpiType = (a) => (a.deviceType || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Spellings of one type, written out by hand here (independent of utils/assetQuery.js)
+const GROUPS = [
+  ['laptop', 'laptops'],
+  ['desktop', 'desktops', 'desktop pc', 'desktop computer', 'desktop computers'],
+  ['server', 'servers'], ['printer', 'printers'], ['monitor', 'monitors'], ['software', 'softwares'],
+  ['networking device', 'networking devices', 'network device', 'network devices', 'networking', 'network',
+    'networking equipment', 'network equipment']
+];
+const groupOf = (name) => GROUPS.find((g) => g.includes(name)) || [name];
 const KPI_ASSET_CATEGORIES = {
   'Total': () => true,
   'In Use': (a) => a.status === 'In Use',
   'In Stock': (a) => a.status === 'In Stock',
-  'Software': (a) => kpiType(a) === 'software',
-  'Monitors': (a) => kpiType(a) === 'monitor' || kpiType(a) === 'monitors',
-  'Printers': (a) => kpiType(a) === 'printer' || kpiType(a) === 'printers'
+  'Desktops': (a) => groupOf('desktop').includes(kpiType(a)),
+  'Software': (a) => groupOf('software').includes(kpiType(a)),
+  'Monitors': (a) => groupOf('monitor').includes(kpiType(a)),
+  'Printers': (a) => groupOf('printer').includes(kpiType(a)),
+  'Networking': (a) => groupOf('networking device').includes(kpiType(a))
 };
 const oldOwnership = (doc, scope) => {
   if (!scope || scope === 'All') return true;
@@ -133,7 +144,7 @@ function oldFilter(doc, f, now) {
   if (!oldOwnership(doc, f.ownership)) return false;
   if (f.category && !KPI_ASSET_CATEGORIES[f.category](doc)) return false;
   if (f.warranty && getWarrantyStatus(doc, now) !== f.warranty) return false;
-  if (f.device && (doc.deviceType || '').trim().toLowerCase() !== f.device) return false;
+  if (f.device && !groupOf(f.device).includes((doc.deviceType || '').trim().toLowerCase())) return false;
   if (f.status && doc.status !== f.status) return false;
   if (f.day || f.month || f.year) {
     const d = reportsDate(doc);
@@ -246,8 +257,8 @@ const SEARCHES = ['', 'rahul', 'latitude5400', 'Latitude 5400', 'lat-54', 'vp/00
   'tag:vp', 'user:rahul', 'name:ráhul', 'emp:emp1', 'manager:r.k', 'remark:notworking', 'device:monitor',
   'status:in', 'make:dell user:priya', 'c:\\temp', 'windows 11', '00:1a', 'unknownprefix:x', 'tag:', '(', '*', 'a+b',
   'i5 dell', 'office365', 'repair', 'spare:keep', 'E-1', 'emp:', 'xyz-not-there'];
-const DEVICES = ['', 'laptop', 'monitor', 'monitors', 'software', 'ups', 'networking device', 'na'];
-const CATS = [undefined, 'Total', 'In Use', 'In Stock', 'Software', 'Monitors', 'Printers'];
+const DEVICES = ['', 'laptop', 'desktop', 'monitor', 'monitors', 'software', 'ups', 'networking device', 'na'];
+const CATS = [undefined, 'Total', 'In Use', 'In Stock', 'Desktops', 'Software', 'Monitors', 'Printers', 'Networking'];
 const WARRANTY = [undefined, 'expired', 'expiring', 'valid', 'no-date'];
 const OWNS = ['All', 'VPEL', 'Rental'];
 const years = ['', '', '2026', '2024', '2019', '2101'];

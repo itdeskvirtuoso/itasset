@@ -147,6 +147,27 @@
 .kpi-card.tone-amber { --tone: #d97706; --tone-bg: rgba(217, 119, 6, .10); --tone-wash: rgba(217, 119, 6, .07); --tone-line: rgba(217, 119, 6, .35); }
 .kpi-card.tone-purple { --tone: #7c3aed; --tone-bg: rgba(124, 58, 237, .10); --tone-wash: rgba(124, 58, 237, .07); --tone-line: rgba(124, 58, 237, .35); }
 .kpi-card.tone-teal { --tone: #0d9488; --tone-bg: rgba(13, 148, 136, .10); --tone-wash: rgba(13, 148, 136, .07); --tone-line: rgba(13, 148, 136, .35); }
+.kpi-card.tone-sky { --tone: #0284c7; --tone-bg: rgba(2, 132, 199, .10); --tone-wash: rgba(2, 132, 199, .07); --tone-line: rgba(2, 132, 199, .35); }
+.kpi-card.tone-indigo { --tone: #4f46e5; --tone-bg: rgba(79, 70, 229, .10); --tone-wash: rgba(79, 70, 229, .07); --tone-line: rgba(79, 70, 229, .35); }
+
+/* Dashboard: 8 cards = two rows of four. On the Rental tab the Networking card is hidden
+   (networking devices are VPEL only) and the Total card widens, so both rows stay full. */
+.kpi-grid.dash-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.kpi-grid.dash-kpis .kpi-card[hidden] {
+    display: none;
+}
+@media (min-width: 641px) {
+    .kpi-grid.dash-kpis.no-networking #kpi-total-card {
+        grid-column: span 2;
+    }
+}
+@media (max-width: 1200px) {
+    .kpi-grid.dash-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 
 .kpi-card.static {
     cursor: default;
@@ -1728,7 +1749,8 @@
 }
 
 @media (max-width: 640px) {
-    .kpi-grid {
+    .kpi-grid,
+    .kpi-grid.dash-kpis {
         grid-template-columns: minmax(0, 1fr);
     }
 

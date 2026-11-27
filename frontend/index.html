@@ -22,7 +22,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Design system -->
     <link rel="stylesheet" href="styles.css?v=36">
-    <link rel="stylesheet" href="components.css?v=38">
+    <link rel="stylesheet" href="components.css?v=39">
 </head>
 
 <body class="app-body">
@@ -186,7 +186,7 @@
                             </div>
 
                             <!-- KPI Cards -->
-                            <div class="kpi-grid">
+                            <div class="kpi-grid dash-kpis" id="kpi-grid">
                                 <div class="kpi-card" id="kpi-total-card" role="button" tabindex="0" onclick="openKpiModal('Total')">
                                     <div class="kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
                                     <div class="kpi-info">
@@ -216,6 +216,16 @@
                                     </div>
                                     <i class="kpi-art fa-solid fa-box-open" aria-hidden="true"></i>
                                 </div>
+                                <div class="kpi-card tone-sky" id="kpi-desktops-card" role="button" tabindex="0"
+                                    onclick="openKpiModal('Desktops')">
+                                    <div class="kpi-icon"><i class="fa-solid fa-desktop"></i></div>
+                                    <div class="kpi-info">
+                                        <p class="kpi-label">Total Desktops</p>
+                                        <h3 class="kpi-value" id="kpi-desktops">--</h3>
+                                        <p class="kpi-sub" id="kpi-desktops-sub" title="Assets whose device type is &quot;Desktop&quot; (VPEL and Rental)">—</p>
+                                    </div>
+                                    <i class="kpi-art fa-solid fa-desktop" aria-hidden="true"></i>
+                                </div>
                                 <div class="kpi-card tone-teal" role="button" tabindex="0"
                                     onclick="openKpiModal('Software')">
                                     <div class="kpi-icon"><i class="fa-brands fa-windows"></i></div>
@@ -244,6 +254,17 @@
                                         <p class="kpi-sub" id="kpi-printers-sub" title="Assets whose device type is "Printer"">—</p>
                                     </div>
                                     <i class="kpi-art fa-solid fa-print" aria-hidden="true"></i>
+                                </div>
+                                <!-- VPEL only: hidden on the Rental tab (networking devices are never rented) -->
+                                <div class="kpi-card tone-indigo" id="kpi-networking-card" role="button" tabindex="0"
+                                    onclick="openKpiModal('Networking')">
+                                    <div class="kpi-icon"><i class="fa-solid fa-network-wired"></i></div>
+                                    <div class="kpi-info">
+                                        <p class="kpi-label">Networking Devices</p>
+                                        <h3 class="kpi-value" id="kpi-networking">--</h3>
+                                        <p class="kpi-sub" id="kpi-networking-sub" title="Assets whose device type is &quot;Networking Device&quot; — VPEL only">—</p>
+                                    </div>
+                                    <i class="kpi-art fa-solid fa-network-wired" aria-hidden="true"></i>
                                 </div>
                             </div>
 
@@ -372,7 +393,9 @@
                                                         <option value="Printer">Printer</option>
                                                         <option value="Monitor">Monitor</option>
                                                         <option value="Software">Software</option>
+                                                        <option value="Networking Device">Networking Device</option>
                                                     </select>
+                                                    <small class="field-hint" id="deviceTypeRentalHint" hidden>Networking Device is VPEL only — not available for Rental</small>
                                                 </div>
                                                 <div class="form-group" id="softwareCategoryGroup" style="display:none;">
                                                     <label>Software Category</label>
@@ -1076,7 +1099,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=46"></script>
+    <script src="main.js?v=47"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">
@@ -1201,6 +1224,7 @@
                                 <option value="Printer"></option>
                                 <option value="Monitor"></option>
                                 <option value="Software"></option>
+                                <option value="Networking Device"></option>
                             </datalist>
                         </div>
                         <div class="form-group">

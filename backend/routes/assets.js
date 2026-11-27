@@ -9,7 +9,8 @@ const checkPermission = require('../middleware/roleCheck');
 const { toStr, pick, sendError } = require('../utils/security');
 const {
   ownershipFilter, buildAssetFilter, pageParams, categoryClause, warrantyClause, LIST_SORT, deviceTypeLabel,
-  parseRentalCharges, rentalSortDirection
+  parseRentalCharges, rentalSortDirection, canonicalDeviceType, ownershipTypeError, DEVICE_TYPES, VPEL_ONLY_TYPES,
+  escapeRegex: escapeRegexText
 } = require('../utils/assetQuery');
 const { logActivity } = require('../utils/audit');
 
@@ -44,8 +45,10 @@ const ASSET_FIELDS = [
 // Whitelisted body for create/update, with Rental Charges cleaned up:
 //   "₹ 1,500/-" -> 1500, blank -> null, junk -> a 400 the user can fix.
 // Only Rental assets carry a charge: saving an asset as VPEL clears it.
+// Device Type is stored under its one name ("desktops" -> "Desktop", "Network Devices" -> "Networking Device").
 function assetBody(body) {
   const data = pick(body, ASSET_FIELDS);
+  if (typeof data.deviceType === 'string') data.deviceType = canonicalDeviceType(data.deviceType);
   if (Object.prototype.hasOwnProperty.call(data, 'rentalCharges')) {
     const amount = parseRentalCharges(data.rentalCharges);
     if (amount === undefined) {
@@ -62,6 +65,26 @@ function assetBody(body) {
 }
 
 // assetBody() errors are the user's to fix; everything else goes through sendError()
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+// Networking devices are VPEL only. `current` is the saved asset (for an edit that changes
+// just one of the two fields); a new asset with no ownership sent is VPEL (schema default).
+function checkOwnershipType(data, current = {}) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(data, k);
+  const deviceType = has('deviceType') ? data.deviceType : current.deviceType;
+  const ownership = has('ownership') ? data.ownership : (current.ownership || 'VPEL');
+  const message = ownershipTypeError(deviceType, ownership);
+  if (message) throw badRequest(message);
+}
+
+// Matches every spelling of a VPEL-only type (used to keep them out of Rental bulk updates)
+const VPEL_ONLY_TYPE_RE = new RegExp('^\\s*(?:' +
+  VPEL_ONLY_TYPES.flatMap((t) => DEVICE_TYPES[t]).map(escapeRegexText).join('|') + ')\\s*$', 'i');
+
 function sendAssetError(res, err, context) {
   if (err && err.status === 400) return res.status(400).json({ message: err.message });
   return sendError(res, err, context);
@@ -255,7 +278,7 @@ function mapRowToAsset(row, sheetDeviceType) {
   return {
     assetTagNumber: String(assetTagNumber).trim(),
     serialNumber: String(serialNumber).trim() || 'N/A',
-    deviceType,
+    deviceType: canonicalDeviceType(deviceType),
     make: String(make).trim(),
     model: String(model).trim(),
     processor: String(processor).trim(),
@@ -293,6 +316,7 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     }
     const allAssets = [];
     const sheetResults = {};
+    let rentalNetworkingRejected = 0; // Networking Device rows marked Rental: not imported (VPEL only)
     const importStamp = Date.now().toString(36).toUpperCase();
     let autoTagSeq = 0;
 
@@ -313,9 +337,10 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
         'keyboard': 'Keyboard', 'keyboards': 'Keyboard',
         'mouse': 'Mouse', 'mice': 'Mouse',
         'networking': 'Networking Device', 'networking devices': 'Networking Device', 'network': 'Networking Device',
+        'networking device': 'Networking Device', 'network devices': 'Networking Device', 'network device': 'Networking Device',
         'software': 'Software', 'softwares': 'Software'
       };
-      const sheetDeviceType = typeMap[sheetName.trim().toLowerCase()] || sheetName.trim();
+      const sheetDeviceType = typeMap[sheetName.trim().toLowerCase()] || canonicalDeviceType(sheetName);
 
       const sheet = workbook.Sheets[sheetName];
 
@@ -385,14 +410,26 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
           sheetSkippedReasons.push('Missing deviceType');
           continue;
         }
+        // Networking devices are VPEL only: a row marked Rental is reported, not imported
+        if (ownershipTypeError(asset.deviceType, asset.ownership)) {
+          sheetSkippedReasons.push('Networking Device marked Rental (networking devices are VPEL only)');
+          rentalNetworkingRejected++;
+          continue;
+        }
         allAssets.push(asset);
         sheetCount++;
       }
       sheetResults[sheetName] = { status: 'parsed', rows: sheetCount, skippedReasons: [...new Set(sheetSkippedReasons)].slice(0, 3) };
     }
 
+    const rentalNetworkingNote = rentalNetworkingRejected
+      ? `${rentalNetworkingRejected} Networking Device row(s) marked Rental were not imported - networking devices are VPEL only. Change their Ownership to VPEL and import again.`
+      : '';
     if (allAssets.length === 0) {
-      return res.status(400).json({ message: 'No valid asset data found in the file', sheetResults });
+      return res.status(400).json({
+        message: rentalNetworkingNote ? `No valid asset data found in the file. ${rentalNetworkingNote}` : 'No valid asset data found in the file',
+        sheetResults, failed: rentalNetworkingRejected
+      });
     }
 
     // Insert in batches of 1000 with ordered: false, so one duplicate never stops the rest,
@@ -400,8 +437,8 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     const IMPORT_BATCH = 1000;
     let imported = 0;
     let skipped = 0;
-    let failed = 0;
-    const errors = [];
+    let failed = rentalNetworkingRejected;
+    const errors = rentalNetworkingNote ? [rentalNetworkingNote] : [];
 
     for (let start = 0; start < allAssets.length; start += IMPORT_BATCH) {
       const batch = allAssets.slice(start, start + IMPORT_BATCH);
@@ -447,7 +484,8 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     let rentalUpdated = 0;
     const pricedOps = [...priced.entries()].map(([tag, price]) => ({
       updateOne: {
-        filter: { assetTagNumber: tag },
+        // A networking device already in the register stays VPEL, even if a Rental row reuses its tag
+        filter: { assetTagNumber: tag, deviceType: { $not: VPEL_ONLY_TYPE_RE } },
         update: { $set: { rentalCharges: price, ownership: 'Rental' } }
       }
     }));
@@ -597,9 +635,14 @@ router.get('/facets', async (req, res) => {
       Asset.distinct('status', match)
     ]);
 
-    const deviceTypes = typeGroups
-      .filter((g) => typeof g._id === 'string' && g._id)
-      .map((g) => ({ value: g._id, label: deviceTypeLabel(g._id), count: g.count }))
+    // Spellings of one type ("monitor" / "monitors") are one option with one count
+    const folded = new Map();
+    typeGroups.filter((g) => typeof g._id === 'string' && g._id).forEach((g) => {
+      const value = canonicalDeviceType(g._id).toLowerCase();
+      folded.set(value, (folded.get(value) || 0) + g.count);
+    });
+    const deviceTypes = [...folded.entries()]
+      .map(([value, count]) => ({ value, label: deviceTypeLabel(value), count }))
       .sort((a, b) => a.label.localeCompare(b.label));
 
     res.json({ total, deviceTypes, statuses: statuses.filter(Boolean) });
@@ -730,6 +773,7 @@ router.get('/dashboard-stats', async (req, res) => {
     // ("UPS"), otherwise title-case ("MONITOR" -> "Monitor"). Blank / NA types become "Unspecified".
     const BLANK_TYPES = new Set(['', 'na', 'n/a', '-', 'null', 'undefined']);
     const typeLabel = (key, variants) => {
+      if (DEVICE_TYPES[canonicalDeviceType(key)]) return canonicalDeviceType(key); // "Networking Device", "Desktop"
       const mixed = variants.find((v) => v !== v.toUpperCase() && v !== v.toLowerCase());
       if (mixed) return mixed;
       if (key.length <= 3) return key.toUpperCase();
@@ -742,13 +786,24 @@ router.get('/dashboard-stats', async (req, res) => {
     const assetsByDeviceType = [];
     let unspecifiedCount = 0;
     let unspecifiedRental = 0;
+    // Spellings of one type ("desktop" / "desktops", "network devices" / "networking device")
+    // become one slice, so a card and the chart always count the same rows
+    const typeBuckets = new Map();
     deviceTypeGroups.forEach((group) => {
+      const key = BLANK_TYPES.has(group._id) ? group._id : canonicalDeviceType(group._id).toLowerCase();
+      const bucket = typeBuckets.get(key) || { _id: key, count: 0, rental: 0, variants: [] };
+      bucket.count += group.count;
+      bucket.rental += Number(group.rental) || 0;
+      bucket.variants.push(...(group.variants || []));
+      typeBuckets.set(key, bucket);
+    });
+    [...typeBuckets.values()].sort((a, b) => b.count - a.count).forEach((group) => {
       if (BLANK_TYPES.has(group._id)) {
         unspecifiedCount += group.count;
         unspecifiedRental += Number(group.rental) || 0;
         return;
       }
-      const variants = group.variants.filter(Boolean).sort();
+      const variants = [...new Set(group.variants.filter(Boolean))].sort();
       assetsByDeviceType.push({ _id: typeLabel(group._id, variants), variants, ...splitOf(group.count, group.rental) });
     });
     if (unspecifiedCount) assetsByDeviceType.push({ _id: 'Unspecified', variants: [], ...splitOf(unspecifiedCount, unspecifiedRental) });
@@ -819,7 +874,9 @@ router.get('/:id', async (req, res) => {
 // POST new asset
 router.post('/', checkPermission('assets.html'), async (req, res) => {
   try {
-    const newAsset = await Asset.create(assetBody(req.body));
+    const data = assetBody(req.body);
+    checkOwnershipType(data);
+    const newAsset = await Asset.create(data);
     logActivity(req, 'asset.create', newAsset.assetTagNumber,
       [newAsset.deviceType, newAsset.make, newAsset.ownership, newAsset.status,
         newAsset.rentalCharges != null ? `Rental ₹${newAsset.rentalCharges}` : ''].filter(Boolean).join(' · '));
@@ -834,6 +891,12 @@ router.put('/:id', checkPermission('edit_asset'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid asset id.' });
     const data = assetBody(req.body);
+    // Networking devices stay VPEL: check the pair as it will be after this edit
+    if (Object.prototype.hasOwnProperty.call(data, 'deviceType') || Object.prototype.hasOwnProperty.call(data, 'ownership')) {
+      const current = await Asset.findById(req.params.id).select('deviceType ownership').lean();
+      if (!current) return res.status(404).json({ message: 'Asset not found' });
+      checkOwnershipType(data, current);
+    }
     // A charge sent on its own (the Rental pop-up's price box) may only land on a Rental asset
     const chargeOnly = data.rentalCharges != null && !Object.prototype.hasOwnProperty.call(data, 'ownership');
     const before = await Asset.findOneAndUpdate(
