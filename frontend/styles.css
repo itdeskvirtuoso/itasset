@@ -1651,3 +1651,74 @@ a {
 [hidden] {
     display: none !important;
 }
+
+/* ── Sidebar menu: animated icons + live warranty badge ──
+   Icons draw in the page colour (white on the open page), so they read on both tiles.
+   They move gently all the time; the open page's icon moves a little more. */
+.nav-links li a i.nav-ico svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+    overflow: visible;
+}
+.nav-links li.active a i.nav-ico { --nav-plus: var(--nav-c); }
+.nav-svg * { transform-box: fill-box; }
+
+/* Dashboard: bars rise and fall, the ring turns */
+.nv-dash .nv-bar { transform-origin: center bottom; animation: nvBar 2.6s ease-in-out infinite; }
+.nv-dash .b2 { animation-delay: .35s; }
+.nv-dash .b3 { animation-delay: .7s; }
+.nv-dash .nv-ring { transform-origin: center; animation: nvSpin 6s linear infinite; }
+@keyframes nvBar { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
+@keyframes nvSpin { to { transform: rotate(360deg); } }
+
+/* Asset Master: the "+" pulses, a glint crosses the screen */
+.nv-assets .nv-plus { transform-origin: center; animation: nvPulse 2.4s ease-in-out infinite; }
+.nv-assets .nv-glint { animation: nvGlint 3s ease-in-out infinite; }
+@keyframes nvPulse { 0%, 100% { transform: scale(.82); } 50% { transform: scale(1.08); } }
+@keyframes nvGlint { 0%, 60%, 100% { opacity: 0; transform: translateX(0); } 75% { opacity: .7; } 90% { opacity: 0; transform: translateX(8px); } }
+
+/* Warranty: the tick draws itself, a sheen sweeps the shield */
+.nv-warranty .nv-check { animation: nvDraw 3.2s ease-in-out infinite; }
+.nv-warranty .nv-sheen { transform-box: view-box; animation: nvSheen 3.2s ease-in-out infinite; }
+@keyframes nvDraw { 0% { stroke-dashoffset: 20; } 35%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 20; } }
+@keyframes nvSheen { 0%, 40% { transform: translateX(0) rotate(25deg); } 75%, 100% { transform: translateX(30px) rotate(25deg); } }
+
+/* Reports: lines write themselves, the little chart grows */
+.nv-reports .nv-line { transform-origin: left center; animation: nvType 3s steps(5, end) infinite; }
+.nv-reports .l2 { animation-delay: .3s; }
+.nv-reports .nv-bar { transform-origin: center bottom; animation: nvBar 2.6s ease-in-out infinite; }
+.nv-reports .b2 { animation-delay: .3s; }
+.nv-reports .b3 { animation-delay: .6s; }
+@keyframes nvType { 0% { transform: scaleX(0); } 40%, 85% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+
+/* Settings: two gears turning against each other */
+.nv-settings .nv-gear-big { transform-origin: center; animation: nvSpin 8s linear infinite; }
+.nv-settings .nv-gear-small { transform-origin: center; animation: nvSpin 5.3s linear infinite reverse; }
+
+/* The open page's icon moves a little faster */
+.nav-links li.active .nv-dash .nv-bar, .nav-links li.active .nv-reports .nv-bar { animation-duration: 1.8s; }
+.nav-links li.active .nv-settings .nv-gear-big { animation-duration: 5s; }
+.nav-links li.active .nv-settings .nv-gear-small { animation-duration: 3.3s; }
+
+/* Hover: the tile lifts with a soft glow in the page colour */
+.nav-links li a:hover i.nav-ico {
+    transform: translateY(-1px) scale(1.06);
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--nav-c) 28%, transparent);
+}
+
+/* Live badge on Warranty Mgmt: warranties expired or ending within 30 days */
+.nav-badge.nav-alert {
+    background: linear-gradient(135deg, #f97316, #dc2626);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, .45);
+    animation: nvAlert 2s ease-out infinite;
+    font-size: .68rem;
+    font-weight: 700;
+}
+.nav-badge.nav-alert[hidden] { display: none; }
+@keyframes nvAlert { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 70%, 100% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-svg *, .nav-badge.nav-alert { animation: none !important; }
+    .nv-warranty .nv-check { stroke-dashoffset: 0; }
+}

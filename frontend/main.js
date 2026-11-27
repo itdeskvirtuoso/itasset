@@ -927,6 +927,7 @@ async function loadDashboard(query, silent) {
         renderRecentActivities(data.recentActivities || []);
         if (releaseRecent) { releaseRecent(); releaseRecent = null; }
         setDashboardLiveStatus(true, data.generatedAt);
+        refreshWarrantyNavBadge(query);
     } catch (error) {
         console.error('Backend connection error:', error);
         if (releaseRecent) { releaseRecent(); releaseRecent = null; }
@@ -942,6 +943,25 @@ async function loadDashboard(query, silent) {
         if (recentActBody) recentActBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: red;">Error: ${dashEscape(error.message)}</td></tr>`;
         renderDashboardCharts({ kpis: {}, charts: {} });
     }
+}
+
+// Sidebar: live badge on Warranty Mgmt = warranties already expired + ending within 30 days
+// (Out Dates on the Rental tab), for the selected ownership tab. Refreshed with the dashboard.
+async function refreshWarrantyNavBadge(query) {
+    const badge = document.getElementById('nav-warranty-badge');
+    if (!badge) return;
+    try {
+        const res = await fetch(`${API_URL}/assets/warranty-stats${query || ''}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const stats = await res.json();
+        if (query !== window.getOwnershipQuery()) return; // tab changed meanwhile
+        const due = (Number(stats.expired) || 0) + (Number(stats.expiring) || 0);
+        badge.hidden = due === 0;
+        badge.textContent = due > 99 ? '99+' : String(due);
+        const isRental = window.currentOwnershipFilter === 'Rental';
+        badge.title = (Number(stats.expired) || 0) + (isRental ? ' Out Dates passed' : ' expired') + ' · ' +
+            (Number(stats.expiring) || 0) + (isRental ? ' going out' : ' expiring') + ' within 30 days';
+    } catch (e) { /* the badge is optional; the dashboard keeps working */ }
 }
 
 function renderDashboardKpis(data) {
