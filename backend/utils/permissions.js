@@ -2,8 +2,8 @@
 // (Settings -> Roles). A Super Admin can instead give one user their OWN list
 // ("Custom access"), e.g. two Employees with different access. Super Admin always has '*'.
 const ASSIGNABLE_PERMISSIONS = [
-  'index.html', 'assets.html', 'edit_asset', 'delete_asset', 'allocations.html',
-  'returns.html', 'warranty.html', 'reports.html', 'settings.html'
+  'index.html', 'assets.html', 'edit_asset', 'delete_asset',
+  'warranty.html', 'reports.html', 'settings.html'
 ];
 
 // Clean list from the client: only known permissions, no duplicates; Dashboard is always included

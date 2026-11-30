@@ -10,8 +10,7 @@ const { cleanPermissions } = require('../utils/permissions');
 const { endSessions, logActivity } = require('../utils/audit');
 const PERMISSION_NAMES = {
   'index.html': 'Dashboard', 'assets.html': 'Asset Master (Add)', edit_asset: 'Edit Asset', delete_asset: 'Delete Asset',
-  'warranty.html': 'Warranty Mgmt', 'reports.html': 'Reports', 'settings.html': 'Settings',
-  'allocations.html': 'Allocations', 'returns.html': 'Returns'
+  'warranty.html': 'Warranty Mgmt', 'reports.html': 'Reports', 'settings.html': 'Settings'
 };
 const permList = (list) => (list || []).map((p) => PERMISSION_NAMES[p] || p).join(', ');
 

@@ -2826,10 +2826,10 @@
 .chart-card .card-panel-header h3 i { font-size: .95em; opacity: 1; }
 .chart-card .card-panel-header .owner-tag { font-size: 11px; padding: 3px 10px; }
 
-/* ── KPI card names (Total IT Assets, Assets In Use ...): bold and larger ── */
+/* ── KPI card titles (Total IT Assets, Assets In Use ...): larger, not bold ── */
 .kpi-card .kpi-label {
-    font-size: 13.5px;
-    font-weight: 800;
-    letter-spacing: .07em;
-    color: #0f172a;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    line-height: 1.3;
 }
