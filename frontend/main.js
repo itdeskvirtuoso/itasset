@@ -927,7 +927,6 @@ async function loadDashboard(query, silent) {
         renderRecentActivities(data.recentActivities || []);
         if (releaseRecent) { releaseRecent(); releaseRecent = null; }
         setDashboardLiveStatus(true, data.generatedAt);
-        refreshWarrantyNavBadge(query);
     } catch (error) {
         console.error('Backend connection error:', error);
         if (releaseRecent) { releaseRecent(); releaseRecent = null; }
@@ -943,25 +942,6 @@ async function loadDashboard(query, silent) {
         if (recentActBody) recentActBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: red;">Error: ${dashEscape(error.message)}</td></tr>`;
         renderDashboardCharts({ kpis: {}, charts: {} });
     }
-}
-
-// Sidebar: live badge on Warranty Mgmt = warranties already expired + ending within 30 days
-// (Out Dates on the Rental tab), for the selected ownership tab. Refreshed with the dashboard.
-async function refreshWarrantyNavBadge(query) {
-    const badge = document.getElementById('nav-warranty-badge');
-    if (!badge) return;
-    try {
-        const res = await fetch(`${API_URL}/assets/warranty-stats${query || ''}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const stats = await res.json();
-        if (query !== window.getOwnershipQuery()) return; // tab changed meanwhile
-        const due = (Number(stats.expired) || 0) + (Number(stats.expiring) || 0);
-        badge.hidden = due === 0;
-        badge.textContent = due > 99 ? '99+' : String(due);
-        const isRental = window.currentOwnershipFilter === 'Rental';
-        badge.title = (Number(stats.expired) || 0) + (isRental ? ' Out Dates passed' : ' expired') + ' · ' +
-            (Number(stats.expiring) || 0) + (isRental ? ' going out' : ' expiring') + ' within 30 days';
-    } catch (e) { /* the badge is optional; the dashboard keeps working */ }
 }
 
 function renderDashboardKpis(data) {
@@ -1098,13 +1078,50 @@ function renderDashboardCharts(data) {
     const kpis = data.kpis || {};
     const charts = data.charts || {};
     const statuses = charts.assetsByStatus || [];
+    const types = charts.assetsByDeviceType || [];
     const total = kpis.totalAssets || sumValues(statuses.map((s) => s.count));
 
-    renderDeviceTypeChart(charts.assetsByDeviceType || [], total);
+    // Top row: the VPEL / Rental tab's own charts (hidden on the All tab)
+    renderDeviceTypeChart(types, total);
     renderStatusChart(statuses, total);
     renderTrendChart(charts.trendData);
     renderUtilizationChart(statuses, kpis);
+
+    // All tab only: a separate VPEL row and a separate Rental row. Every bucket from
+    // the server already carries its own vpel / rental count, so both rows are exact splits of
+    // the All charts (VPEL + Rental = All for every type and every status).
+    const showOwners = (window.currentOwnershipFilter || 'All') === 'All';
+    // The All tab shows only the VPEL row and the Rental row (no combined row)
+    const mainRow = document.getElementById('owner-charts-main');
+    if (mainRow) mainRow.hidden = showOwners;
+    ['vpel', 'rental'].forEach((owner) => {
+        const row = document.getElementById(`owner-charts-${owner}`);
+        if (row) row.hidden = !showOwners;
+        if (!showOwners) return;
+        const pick = (item) => {
+            const count = Number(item.count) || 0;
+            const rental = Math.min(Math.max(Number(item.rental) || 0, 0), count);
+            return owner === 'rental' ? rental : count - rental;
+        };
+        const ownTypes = types.map((t) => ({ ...t, count: pick(t) })).filter((t) => t.count > 0);
+        const ownStatuses = statuses.map((s) => ({ ...s, count: pick(s) }));
+        const ownTotal = sumValues(ownStatuses.map((s) => s.count));
+        renderDeviceTypeChart(ownTypes, ownTotal, DEVICE_TYPE_TARGETS[owner]);
+        renderStatusChart(ownStatuses, ownTotal, STATUS_TARGETS[owner]);
+    });
 }
+
+// Where each device-type / status chart draws: the top row, and the VPEL / Rental rows (All tab)
+const DEVICE_TYPE_TARGETS = {
+    main: { chart: 'deviceType', canvas: 'deviceTypeChart', legend: 'device-type-legend', total: 'device-type-total', meta: 'device-type-meta' },
+    vpel: { chart: 'deviceTypeVpel', canvas: 'deviceTypeChartVpel', legend: 'device-type-legend-vpel', total: 'device-type-total-vpel', meta: 'device-type-meta-vpel' },
+    rental: { chart: 'deviceTypeRental', canvas: 'deviceTypeChartRental', legend: 'device-type-legend-rental', total: 'device-type-total-rental', meta: 'device-type-meta-rental' }
+};
+const STATUS_TARGETS = {
+    main: { chart: 'status', canvas: 'statusChart', meta: 'status-meta' },
+    vpel: { chart: 'statusVpel', canvas: 'statusChartVpel', meta: 'status-meta-vpel' },
+    rental: { chart: 'statusRental', canvas: 'statusChartRental', meta: 'status-meta-rental' }
+};
 
 // --- Assets by Device Type: doughnut + clickable legend with counts and shares ---
 // Mouse and keyboard are left out of this chart on purpose: they are bought in bulk, so
@@ -1119,7 +1136,7 @@ const CHART_HIDDEN_TYPES = new Set([
 const deviceTypeKey = (label) => String(label == null ? '' : label).toLowerCase().replace(/[^a-z]/g, '');
 const isHiddenDeviceType = (item) => CHART_HIDDEN_TYPES.has(deviceTypeKey(item && item._id));
 
-function renderDeviceTypeChart(allTypes, grandTotal) {
+function renderDeviceTypeChart(allTypes, grandTotal, target = DEVICE_TYPE_TARGETS.main) {
     const types = (allTypes || []).filter((t) => !isHiddenDeviceType(t));
     const hidden = (allTypes || []).filter(isHiddenDeviceType);
     const hiddenCount = sumValues(hidden.map((t) => t.count));
@@ -1129,7 +1146,7 @@ function renderDeviceTypeChart(allTypes, grandTotal) {
     const hasData = types.length > 0 && total > 0;
     const colors = types.map((_, i) => CHART_THEME.series[i % CHART_THEME.series.length]);
 
-    const chart = upsertChart('deviceType', 'deviceTypeChart', {
+    const chart = upsertChart(target.chart, target.canvas, {
         type: 'doughnut',
         data: {
             labels: hasData ? types.map((t) => t._id) : ['No data'],
@@ -1164,7 +1181,7 @@ function renderDeviceTypeChart(allTypes, grandTotal) {
         chart._deviceTypeCount = types.length;
     }
 
-    const legend = document.getElementById('device-type-legend');
+    const legend = document.getElementById(target.legend);
     if (legend) {
         let emptyNote = 'No assets yet';
         if (!hasData && hiddenCount) emptyNote = 'Only mouse / keyboard assets in this scope';
@@ -1181,15 +1198,15 @@ function renderDeviceTypeChart(allTypes, grandTotal) {
             }).join('')
             : `<li class="empty">${dashEscape(emptyNote)}</li>`;
     }
-    dashText('device-type-total', fmtCount(total));
+    dashText(target.total, fmtCount(total));
 
     const typeLine = hasData ? `${types.length} type${types.length === 1 ? '' : 's'}` : '—';
-    dashText('device-type-meta', hiddenCount
+    dashText(target.meta, hiddenCount
         ? `${typeLine} · excl. mouse & keyboard (${fmtCount(hiddenCount)})`
         : typeLine);
 
     // Spell the exclusion out on hover, against the register total the cards show
-    const centre = document.getElementById('device-type-total');
+    const centre = document.getElementById(target.total);
     if (centre && centre.parentElement) {
         const registerTotal = Number(grandTotal) || total;
         centre.parentElement.title = hiddenCount
@@ -1219,11 +1236,11 @@ const statusBarLabels = {
 };
 
 // --- Assets by Status: every status in a fixed order and colour ---
-function renderStatusChart(statuses, total) {
+function renderStatusChart(statuses, total, target = STATUS_TARGETS.main) {
     const labels = statuses.map((s) => s._id);
     const counts = statuses.map((s) => s.count);
 
-    upsertChart('status', 'statusChart', {
+    upsertChart(target.chart, target.canvas, {
         type: 'bar',
         data: {
             labels,
@@ -1263,7 +1280,7 @@ function renderStatusChart(statuses, total) {
     });
 
     const active = statuses.filter((s) => s.count > 0).length;
-    dashText('status-meta', total > 0 ? `${active} of ${statuses.length} statuses in use` : 'No assets');
+    dashText(target.meta, total > 0 ? `${active} of ${statuses.length} statuses in use` : 'No assets');
 }
 
 // --- Asset Lifecycle Trend: added / allocated / returned per month, toggle via the stat chips ---
@@ -1425,12 +1442,13 @@ function startDashboardLive() {
         if (dashboardOnScreen()) initDashboard({ silent: true });
     });
 
-    // Legend clicks show / hide a device type slice
-    const legend = document.getElementById('device-type-legend');
+    // Legend clicks show / hide a device type slice (top row, VPEL row and Rental row)
+    Object.values(DEVICE_TYPE_TARGETS).forEach((target) => {
+    const legend = document.getElementById(target.legend);
     if (legend) {
         legend.addEventListener('click', (e) => {
             const item = e.target.closest('li[data-index]');
-            const chart = dashboardCharts.deviceType;
+            const chart = dashboardCharts[target.chart];
             if (!item || !chart) return;
             const index = Number(item.dataset.index);
             chart.toggleDataVisibility(index);
@@ -1438,6 +1456,7 @@ function startDashboardLive() {
             item.classList.toggle('is-off', !chart.getDataVisibility(index));
         });
     }
+    });
 
     // Trend stat chips show / hide a series
     const stats = document.getElementById('trend-stats');
