@@ -21,7 +21,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=37">
+    <link rel="stylesheet" href="styles.css?v=39">
     <link rel="stylesheet" href="components.css?v=61">
 </head>
 
@@ -92,14 +92,10 @@
             </div>
             <span class="hdr-spotlight" aria-hidden="true"></span>
         </header>
-        <div class="hdr-drl" aria-hidden="true"></div>
-        <!-- Light rail on the page scrollbar; app-shell.js keeps its beacon on the thumb -->
-        <div class="content-drl" aria-hidden="true"></div>
 
         <div class="app-container">
             <!-- ====== SIDEBAR ====== -->
             <aside class="sidebar" aria-label="Main navigation">
-                <span class="sidebar-drl" aria-hidden="true"></span>
                 <div class="sidebar-top">
                     <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="true"
                         data-tip="Expand menu (Ctrl+B)"><i class="fa-solid fa-bars"></i><span>Menu</span></button>
@@ -120,30 +116,30 @@
                     <div class="nav-group">
                         <div class="nav-section-title">Main</div>
                         <ul class="nav-links">
-                            <li class="active"><a href="#index"><i class="nav-ico"><svg class="nav-svg nv-dash" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor" opacity=".14"/><circle class="nv-ring" cx="16.5" cy="7.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="14 6.1" stroke-linecap="round"/><rect class="nv-bar b1" x="4.5" y="11" width="3" height="8" rx="1.2" fill="currentColor"/><rect class="nv-bar b2" x="9" y="7" width="3" height="12" rx="1.2" fill="currentColor" opacity=".75"/><rect class="nv-bar b3" x="13.5" y="13" width="3" height="6" rx="1.2" fill="currentColor" opacity=".55"/><rect x="4" y="19.6" width="16" height="1.4" rx=".7" fill="currentColor" opacity=".35"/></svg></i><span
+                            <li class="active"><a href="#index"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></i><span
                                         class="nav-label">Dashboard</span></a></li>
                         </ul>
                     </div>
                     <div class="nav-group">
                         <div class="nav-section-title">Assets</div>
                         <ul class="nav-links">
-                            <li><a href="#assets"><i class="nav-ico"><svg class="nav-svg nv-assets" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="15" height="10.5" rx="1.8" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1.8"/><path class="nv-glint" d="M6 7.2 l3 -1.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".6"/><path d="M1.5 17 h19 l-1.4 2.6 h-16.2z" fill="currentColor"/><g class="nv-plus"><circle cx="19" cy="6" r="4.2" fill="currentColor"/><path d="M17 6h4M19 4v4" stroke="var(--nav-plus, #fff)" stroke-width="1.6" stroke-linecap="round"/></g></svg></i><span class="nav-label">Asset
+                            <li><a href="#assets"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></i><span class="nav-label">Asset
                                         Master</span></a></li>
                         </ul>
                     </div>
                     <div class="nav-group">
                         <div class="nav-section-title">Management</div>
                         <ul class="nav-links">
-                            <li><a href="#warranty"><i class="nav-ico"><svg class="nav-svg nv-warranty" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><clipPath id="nv-shield-clip"><path d="M12 2.2 l8 3.1 v5.9 c0 5 -3.4 8.9 -8 10.6 c-4.6 -1.7 -8 -5.6 -8 -10.6 v-5.9z"/></clipPath></defs><path d="M12 2.2 l8 3.1 v5.9 c0 5 -3.4 8.9 -8 10.6 c-4.6 -1.7 -8 -5.6 -8 -10.6 v-5.9z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g clip-path="url(#nv-shield-clip)"><rect class="nv-sheen" x="-6" y="-2" width="4" height="30" fill="currentColor" opacity=".35" transform="rotate(25 12 12)"/></g><path class="nv-check" d="M8 12.2 l2.8 2.8 5.4 -5.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" pathLength="20" stroke-dasharray="20"/></svg></i><span
+                            <li><a href="#warranty"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></i><span
                                         class="nav-label">Warranty Mgmt</span></a></li>
-                            <li><a href="#reports"><i class="nav-ico"><svg class="nav-svg nv-reports" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 2.5 h9.5 l4.5 4.5 v13 a1.5 1.5 0 0 1 -1.5 1.5 h-12.5 a1.5 1.5 0 0 1 -1.5 -1.5 v-16 a1.5 1.5 0 0 1 1.5 -1.5z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14.5 2.5 v4.5 h4.5" fill="currentColor" opacity=".45"/><rect class="nv-line l1" x="7" y="7.5" width="6" height="1.6" rx=".8" fill="currentColor"/><rect class="nv-line l2" x="7" y="10.6" width="9" height="1.6" rx=".8" fill="currentColor" opacity=".6"/><rect class="nv-bar b1" x="7" y="15" width="2.2" height="4" rx=".6" fill="currentColor"/><rect class="nv-bar b2" x="10.4" y="13.5" width="2.2" height="5.5" rx=".6" fill="currentColor" opacity=".75"/><rect class="nv-bar b3" x="13.8" y="16" width="2.2" height="3" rx=".6" fill="currentColor" opacity=".55"/></svg></i><span
+                            <li><a href="#reports"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></i><span
                                         class="nav-label">Reports</span></a></li>
                         </ul>
                     </div>
                     <div class="nav-group">
                         <div class="nav-section-title">Administration</div>
                         <ul class="nav-links">
-                            <li><a href="#settings"><i class="nav-ico"><svg class="nav-svg nv-settings" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="nv-gear-big" d="M10.00 3.80 L11.56 2.15 L13.06 2.61 L13.44 4.84 L14.38 5.62 L16.65 5.56 L17.39 6.94 L16.08 8.79 L16.20 10.00 L17.85 11.56 L17.39 13.06 L15.16 13.44 L14.38 14.38 L14.44 16.65 L13.06 17.39 L11.21 16.08 L10.00 16.20 L8.44 17.85 L6.94 17.39 L6.56 15.16 L5.62 14.38 L3.35 14.44 L2.61 13.06 L3.92 11.21 L3.80 10.00 L2.15 8.44 L2.61 6.94 L4.84 6.56 L5.62 5.62 L5.56 3.35 L6.94 2.61 L8.79 3.92Z M12.60 10.00 a2.6 2.6 0 1 0 -5.20 0 a2.6 2.6 0 1 0 5.20 0Z" fill="currentColor" fill-rule="evenodd"/><path class="nv-gear-small" d="M18.50 14.70 L19.79 13.67 L21.00 14.17 L21.19 15.81 L21.79 16.60 L23.33 17.21 L23.50 18.50 L22.17 19.48 L21.79 20.40 L22.04 22.04 L21.00 22.83 L19.48 22.17 L18.50 22.30 L17.21 23.33 L16.00 22.83 L15.81 21.19 L15.21 20.40 L13.67 19.79 L13.50 18.50 L14.83 17.52 L15.21 16.60 L14.96 14.96 L16.00 14.17 L17.52 14.83Z M20.00 18.50 a1.5 1.5 0 1 0 -3.00 0 a1.5 1.5 0 1 0 3.00 0Z" fill="currentColor" fill-rule="evenodd" opacity=".65"/></svg></i><span
+                            <li><a href="#settings"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></i><span
                                         class="nav-label">Settings</span></a></li>
                         </ul>
                     </div>

@@ -1722,3 +1722,120 @@ a {
     .nav-svg *, .nav-badge.nav-alert { animation: none !important; }
     .nv-warranty .nv-check { stroke-dashoffset: 0; }
 }
+
+/* =====================================================================
+   Formal look: no blinking light lines, plain sidebar
+   ===================================================================== */
+
+/* Blinking light lines (header edge, sidebar edge, scrollbar) and header light effects: off */
+.hdr-drl, .sidebar-drl, .content-drl, .hdr-spotlight { display: none !important; }
+.hdr-circuit path.pulse { display: none; }
+
+/* Sidebar menu: plain grey icons, no coloured tiles, no animation */
+.nav-svg *, .nav-svg { animation: none !important; }
+.nv-warranty .nv-check { stroke-dashoffset: 0; }
+.nv-warranty .nv-sheen, .nv-assets .nv-glint { display: none; }
+
+.nav-links li a {
+    gap: 12px;
+    margin: 2px 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: .95rem;
+    font-weight: 500;
+    color: #334155;
+    transform: none !important;
+    transition: background-color .15s ease, color .15s ease;
+}
+.nav-links li a i,
+.nav-links li a i.nav-ico {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    border-radius: 0;
+    background: none !important;
+    box-shadow: none !important;
+    color: #64748b;
+    transform: none !important;
+}
+.nav-links li a i.nav-ico svg { width: 20px; height: 20px; }
+.nav-links li a:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+.nav-links li a:hover i { color: #334155; }
+
+/* Open page: light blue row, blue text and icon, thin bar on the left */
+.nav-links li.active a {
+    background: #eff6ff;
+    box-shadow: none;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+.nav-links li.active a i,
+.nav-links li.active a i.nav-ico { color: #1d4ed8; }
+.nav-links li.active a::before {
+    left: -10px;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: #2563eb;
+}
+
+.nav-section-title {
+    padding: 18px 22px 6px;
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .12em;
+    color: #94a3b8;
+}
+
+/* Ownership tabs: flat */
+.switcher-btn.active { color: #1d4ed8; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+.switcher-btn.active .switcher-count { background: #dbeafe; color: #1d4ed8; }
+
+/* Signed-in user: plain circle, no rotating ring, no glow, still green dot */
+.avatar {
+    background: #1e3a8a;
+    box-shadow: none;
+    text-shadow: none;
+    animation: none;
+}
+.avatar::before { display: none; }
+.avatar::after { animation: none; }
+.avatar img { filter: none; }
+.user-profile:hover .avatar,
+.user-profile:focus-visible .avatar { transform: none; box-shadow: none; }
+
+@media (min-width: 981px) {
+    .sidebar-collapsed .nav-links li a,
+    .sidebar-collapsed .nav-links li.active a {
+        padding: 9px 0;
+        margin: 2px 10px;
+        border-radius: 8px;
+    }
+}
+
+/* ── Minimal white sidebar: no section headings, line icons, tight rows ── */
+.nav-section-title { display: none !important; }
+.sidebar-nav { padding-top: 6px; }
+.nav-group + .nav-group { margin-top: 0; }
+.nav-links li a {
+    margin: 1px 10px;
+    padding: 8px 12px;
+    gap: 12px;
+    font-size: .95rem;
+    font-weight: 500;
+    color: #334155;
+}
+.nav-links li a i.nav-ico { flex: 0 0 20px; width: 20px; height: 20px; color: #64748b; }
+.nav-links li a i.nav-ico svg { width: 20px; height: 20px; }
+.nav-links li a:hover { background: #f8fafc; color: #0f172a; }
+.nav-links li.active a { background: #f5f8ff; color: #1d4ed8; font-weight: 600; }
+.nav-links li.active a i.nav-ico { color: #1d4ed8; }
+.nav-links li.active a::before { left: -10px; top: 7px; bottom: 7px; width: 3px; background: #2563eb; }
+@media (min-width: 981px) {
+    .sidebar-collapsed .nav-links li a,
+    .sidebar-collapsed .nav-links li.active a { padding: 9px 0; margin: 1px 10px; }
+}
