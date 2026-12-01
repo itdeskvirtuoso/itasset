@@ -801,9 +801,10 @@ const CHART_THEME = {
     ink: '#0f172a',
     grid: 'rgba(15, 23, 42, 0.06)',
     font: "'Inter', system-ui, sans-serif",
-    series: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#64748b', '#84cc16'],
+    // VIRTUOSO maroon leads (IO COUNT look); the rest stay distinct so every device type reads apart
+    series: ['#7f1626', '#c35a6c', '#0f766e', '#d97706', '#4a0a14', '#e8a0ab', '#475569', '#a16207', '#9b2c3f', '#64748b'],
     status: {
-        'In Use': '#4f46e5',
+        'In Use': '#7f1626',
         'In Stock': '#10b981',
         'Under Repair': '#f59e0b',
         'Returned': '#0ea5e9',
@@ -812,7 +813,7 @@ const CHART_THEME = {
         'Scrapped': '#94a3b8'
     },
     added: '#10b981',
-    allocated: '#4f46e5',
+    allocated: '#7f1626',
     returned: '#f59e0b'
 };
 

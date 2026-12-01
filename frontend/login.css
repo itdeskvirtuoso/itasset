@@ -1,0 +1,235 @@
+/* ============================================================
+   SIGN-IN (vl-*) - split screen, VIRTUOSO maroon (IO COUNT look).
+   Left: brand panel with the AP4 photos. Right: the sign-in card from
+   auth.html, unchanged inside - auth.js still runs Welcome -> Sign in
+   -> Dashboard and the Set New Password pop-up.
+   Loaded after auth.css. px, not rem: the root font is 11.5px.
+   ============================================================ */
+
+/* the page itself: no centred card on rings any more */
+.auth-page {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    background: #fff;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+#loginScreen { position: fixed; inset: 0; z-index: 1; overflow-y: auto; background: #fff; }
+.vl-wrap { display: grid; grid-template-columns: 1.1fr 1fr; min-height: 100vh; }
+
+/* ---------- brand panel ---------- */
+.vl-brand {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 40px clamp(24px, 4vw, 56px) 32px;
+    color: #fff;
+    background: radial-gradient(120% 90% at 30% 0%, #3a0911 0%, #12060a 70%);
+}
+.vl-glow {
+    position: absolute; left: -10%; right: -10%; bottom: -45%; height: 80%; pointer-events: none;
+    background: radial-gradient(50% 60% at 50% 40%, rgba(143, 10, 30, .6), transparent 70%);
+    filter: blur(10px);
+}
+.vl-brand > * { position: relative; }
+.vl-eyebrow {
+    align-self: flex-start;
+    margin-bottom: 16px;
+    padding: 5px 12px;
+    font-size: 11px; font-weight: 700; letter-spacing: .14em;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 6px;
+}
+.vl-title { margin: 0 0 10px; font-size: clamp(30px, 3.2vw, 46px); line-height: 1.08; font-weight: 800; color: #fff; }
+.vl-title em { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; color: #e8a0ab; }
+.vl-sub { max-width: 520px; margin: 0 0 22px; font-size: 15px; line-height: 1.55; color: rgba(255, 255, 255, .78); }
+
+/* photo frame (in place of IO COUNT's demo video): AP4 Tech Park cross-fade */
+.vl-video {
+    position: relative; flex: none; align-self: stretch;
+    width: 100%; max-width: min(100%, calc((100vh - 290px) * 16 / 9)); aspect-ratio: 16 / 9;
+    border-radius: 18px; overflow: hidden; background: #14070b;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 0 0 6px rgba(232, 160, 171, .12), 0 30px 70px rgba(0, 0, 0, .55);
+}
+.vl-photo .hs-slides { position: absolute; inset: 0; overflow: hidden; }
+.vl-photo .hs-slides i {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    opacity: 0; transform: scale(1.02);
+    animation: hsSlide 18s linear infinite;
+}
+.vl-photo .hs-slides i:nth-child(2) { animation-delay: 6s; }
+.vl-photo .hs-slides i:nth-child(3) { animation-delay: 12s; }
+.vl-photo::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(20, 7, 11, .78) 0%, rgba(20, 7, 11, .35) 55%, rgba(20, 7, 11, .05) 100%);
+}
+.vl-photo-txt { position: absolute; z-index: 1; left: 7%; right: 7%; top: 50%; transform: translateY(-50%); }
+.vl-photo-txt span {
+    display: inline-block; padding: 4px 10px; border-radius: 6px;
+    font-size: 10px; font-weight: 700; letter-spacing: .14em;
+    border: 1px solid rgba(255, 255, 255, .35); background: rgba(20, 7, 11, .35);
+}
+.vl-photo-txt strong { display: block; margin: 10px 0 6px; font-size: clamp(30px, 4vw, 52px); font-weight: 800; line-height: 1; letter-spacing: -.01em; }
+.vl-photo-txt p { margin: 0; font-size: 13.5px; color: rgba(255, 255, 255, .85); }
+@keyframes hsSlide { 0% { opacity: 0; transform: scale(1.02); } 6% { opacity: 1; } 33% { opacity: 1; } 40% { opacity: 0; transform: scale(1.14); } 100% { opacity: 0; transform: scale(1.14); } }
+
+.vl-foot { margin-top: 22px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
+
+/* ---------- form panel ---------- */
+.vl-panel { display: flex; align-items: center; justify-content: center; padding: 40px 24px; background: #fff; }
+.vl-form-wrap { width: min(400px, 100%); }
+.vl-panel .auth-container { display: block; }
+
+/* the card loses its frame: it is the right half of the page */
+.vl-panel .auth-card {
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.vl-panel .auth-header { text-align: left; margin-bottom: 18px; }
+.vl-panel .auth-logo { justify-content: center; margin: 0 0 30px; }
+.vl-panel .auth-logo img { height: 44px; }
+.vl-panel #auth-subtitle { font-size: 30px; font-weight: 800; line-height: 1.15; color: #0f172a; }
+.vl-panel .typewriter-container { justify-content: flex-start; margin-top: 6px; }
+.vl-panel .typewriter-text { font-size: 14px; color: #64748b; }
+.vl-panel .typewriter-cursor { background: #680512; }
+
+/* Welcome -> Sign in -> Dashboard */
+.vl-panel .auth-steps { justify-content: flex-start; margin: 0 0 24px; font-size: 12px; color: #94a3b8; }
+.vl-panel .auth-steps span { width: 22px; height: 22px; font-size: 11px; background: #f8f1f2; color: #680512; }
+.vl-panel .auth-steps li.is-current { color: #0f172a; }
+.vl-panel .auth-steps li.is-current span { background: #680512; color: #fff; box-shadow: 0 0 0 4px rgba(104, 5, 18, .12); }
+.vl-panel .auth-steps li.is-done + li::before { background: linear-gradient(90deg, #22c55e, #680512); }
+
+/* slide to login */
+.vl-panel .slide-container {
+    height: 54px;
+    border-radius: 12px;
+    background: #fbf3f5;
+    border: 1px solid #eedde1;
+    box-shadow: inset 0 1px 3px rgba(74, 10, 20, .08);
+}
+.vl-panel .slide-text {
+    font-size: 15px;
+    background: linear-gradient(90deg, #680512 0%, #e8a0ab 50%, #680512 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+.vl-panel .slide-fill { border-radius: 12px; background: linear-gradient(90deg, #12060a, #680512); }
+.vl-panel .slide-thumb {
+    width: 44px; height: 44px; border-radius: 9px;
+    color: #fff; background: #12060a;
+    box-shadow: 0 0 0 3px rgba(232, 160, 171, .25), 0 8px 18px rgba(104, 5, 18, .35);
+}
+.vl-panel .slide-thumb:hover,
+.vl-panel .slide-thumb:focus-visible { background: #680512; box-shadow: 0 0 0 4px rgba(104, 5, 18, .18), 0 8px 18px rgba(104, 5, 18, .35); }
+.vl-panel .auth-hint { margin-top: 26px; font-size: 12px; color: #94a3b8; }
+.vl-panel .auth-hint i { color: #680512; }
+
+/* username / password */
+.vl-panel .auth-form .form-group,
+.np-dialog .form-group { margin-bottom: 16px; }
+.vl-panel .auth-form label,
+.np-dialog label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #334155; }
+.vl-panel .input-with-icon input,
+.np-dialog .input-with-icon input {
+    height: auto;
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+    font-size: 15px !important;
+    color: #0f172a;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: none;
+}
+.vl-panel .input-with-icon input:focus,
+.np-dialog .input-with-icon input:focus {
+    outline: none;
+    border-color: #680512;
+    box-shadow: 0 0 0 4px rgba(104, 5, 18, .12);
+}
+.vl-panel .input-with-icon > i,
+.np-dialog .input-with-icon > i { color: #94a3b8; }
+.vl-panel .input-with-icon:focus-within > i,
+.np-dialog .input-with-icon:focus-within > i { color: #680512; }
+.vl-panel .toggle-password:hover,
+.np-dialog .toggle-password:hover { color: #680512; background: #f8f1f2; }
+
+/* buttons: dark Sign In with a rose ring, white Back */
+.vl-panel .auth-actions,
+.np-dialog .auth-actions { gap: 10px; margin-top: 8px; }
+.vl-panel .primary-btn,
+.np-dialog .primary-btn {
+    min-height: 48px;
+    padding: 13px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    border: 0;
+    border-radius: 12px;
+    background: #12060a;
+    box-shadow: 0 0 0 3px rgba(232, 160, 171, .25), 0 10px 26px rgba(104, 5, 18, .35);
+}
+.vl-panel .primary-btn:hover,
+.np-dialog .primary-btn:hover { background: #680512; }
+.vl-panel .secondary-btn,
+.np-dialog .secondary-btn {
+    min-height: 48px;
+    padding: 13px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+.vl-panel .secondary-btn:hover,
+.np-dialog .secondary-btn:hover { color: #680512; border-color: #ecd3d8; background: #fdf6f7; }
+.vl-panel button:hover,
+.vl-panel button:active,
+.np-dialog button:hover,
+.np-dialog button:active { transform: none !important; }
+.vl-panel button::before,
+.np-dialog button::before { display: none !important; }
+
+.vl-panel .alert-message { border-radius: 10px; font-size: 13px; }
+
+/* signed in */
+.vl-panel .auth-success h2 { color: #0f172a; }
+.vl-panel .auth-success-bar { background: #f6e6ea; }
+.vl-panel .auth-success-bar::after { background: linear-gradient(90deg, #680512, #e8a0ab); }
+
+.vl-back { display: block; margin-top: 26px; text-align: center; font-size: 13px; font-weight: 600; color: #680512; text-decoration: none; }
+.vl-back:hover { text-decoration: underline; }
+.vl-back i { margin-right: 4px; }
+
+/* Set New Password pop-up: maroon accents */
+.np-dialog { border-radius: 16px; }
+.np-icon { background: #fbf3f5 !important; color: #680512 !important; }
+.np-rules li.ok { color: #15803d; }
+
+/* ---------- fits one screen on a PC; stacks on a phone ---------- */
+@media (min-width: 861px) {
+    #loginScreen { overflow: hidden; }
+    .vl-wrap { height: 100vh; min-height: 0; }
+    .vl-brand, .vl-panel { height: 100vh; box-sizing: border-box; overflow: hidden; }
+    .vl-video { max-width: min(100%, calc((100vh - 360px) * 16 / 9)); }
+}
+@media (max-width: 860px) {
+    .vl-wrap { grid-template-columns: 1fr; }
+    .vl-brand { padding: 36px 24px 28px; }
+    .vl-title { font-size: 32px; }
+    .vl-video, .vl-foot { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .vl-photo .hs-slides i { animation: none; transform: none; }
+    .vl-photo .hs-slides i:first-child { opacity: 1; }
+}

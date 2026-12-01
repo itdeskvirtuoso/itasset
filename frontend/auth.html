@@ -16,93 +16,444 @@
     <link rel="stylesheet" href="styles.css?v=36">
     <link rel="stylesheet" href="components.css?v=37">
     <link rel="stylesheet" href="auth.css?v=24">
+    <!-- IO COUNT look: split-screen sign-in (vl-*) and the home page (hs-*) -->
+    <link rel="stylesheet" href="login.css?v=2">
+    <link rel="stylesheet" href="home.css?v=2">
     <!-- Confetti Animation -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 </head>
 
 <body class="auth-page" data-step="welcome">
-    <div class="auth-rings" aria-hidden="true"></div>
-    <div class="auth-floor" aria-hidden="true"></div>
-    <div class="auth-rail" aria-hidden="true">Engineering · Control · Automation · Innovation</div>
-    <div class="auth-tagline" aria-hidden="true">
-        <span>Every Asset</span>
-        <span>Tracked &amp;</span>
-        <span>Secured</span>
-    </div>
 
-    <main class="auth-container">
-        <div class="auth-card" id="auth-card">
-            <div class="auth-header">
-                <h1 class="auth-logo">
-                    <img src="logo-wordmark.png" alt="Virtuoso" width="300" height="33">
-                </h1>
-                <p id="auth-subtitle">Sign in to continue</p>
-                <div class="typewriter-container">
-                    <span id="system-welcome-label" class="typewriter-text"></span><span
-                        class="typewriter-cursor"></span>
-                </div>
-            </div>
+    <!-- =============================================================
+         HOME (start screen) - the first page anyone sees, before sign-in.
+         "Sign In" or any action opens the sign-in screen under it; the page
+         an action points to (#assets, #reports ...) opens right after sign-in.
+         Styles: home.css · Script: home.js · demo figures in the screens only.
+         ============================================================= -->
+    <div id="startScreen">
+        <!-- ---------- header with dropdown menus ---------- -->
+        <header class="hs-head" id="hsHead">
+            <a class="hs-brand" href="#" data-hs-top><img src="logo-wordmark.png" alt="VIRTUOSO" width="300" height="33"><span>IT ASSETS</span></a>
+            <button type="button" class="hs-burger" id="hsBurger" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button>
+            <nav class="hs-nav" id="hsNav" aria-label="Main">
+                <a href="#" class="hs-link" data-hs-top>Overview</a>
 
-            <ol class="auth-steps" aria-label="Sign-in progress">
-                <li data-step="welcome"><span>1</span>Welcome</li>
-                <li data-step="login"><span>2</span>Sign in</li>
-                <li data-step="enter"><span>3</span>Dashboard</li>
-            </ol>
-
-            <div id="alert-message" class="alert-message" role="alert" hidden></div>
-
-            <!-- Step 1: welcome swipe -->
-            <div id="step-welcome" class="auth-panel">
-                <div class="slide-container" id="slide-container">
-                    <span class="slide-text">Slide to Login</span>
-                    <div class="slide-fill" id="slide-fill"></div>
-                    <button type="button" class="slide-thumb" id="slide-thumb"
-                        aria-label="Slide to login, or press Enter">
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </button>
-                </div>
-                <p class="auth-hint"><i class="fa-solid fa-lock"></i> Protected sign-in</p>
-            </div>
-
-            <!-- Step 2: credentials, checked by the server against the user database -->
-            <form id="login-form" class="auth-form auth-panel" novalidate hidden>
-                <div class="form-group">
-                    <label for="login-username">Username</label>
-                    <div class="input-with-icon">
-                        <i class="fa-regular fa-user"></i>
-                        <input type="text" id="login-username" placeholder="Enter your username" autocomplete="username"
-                            autocapitalize="none" spellcheck="false" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="login-password">Password</label>
-                    <div class="input-with-icon">
-                        <i class="fa-solid fa-lock"></i>
-                        <input type="password" id="login-password" placeholder="Enter your password"
-                            autocomplete="current-password" required>
-                        <button type="button" class="toggle-password" id="toggle-password" aria-label="Show password">
-                            <i class="fa-regular fa-eye-slash"></i>
-                        </button>
+                <div class="hs-dd">
+                    <button type="button" class="hs-link hs-dd-btn" aria-expanded="false">Assets <i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="hs-menu">
+                        <div class="hs-menu-grid">
+                            <button type="button" data-hs-enter="#index"><i class="fa-solid fa-chart-pie"></i><b>Dashboard</b><small>Live KPIs and charts, VPEL and Rental</small></button>
+                            <button type="button" data-hs-enter="#assets"><i class="fa-solid fa-laptop"></i><b>Asset Master</b><small>Add a new asset with its configuration</small></button>
+                            <button type="button" data-hs-enter="#reports"><i class="fa-solid fa-magnifying-glass"></i><b>Asset Search</b><small>Tag, serial, employee, make &mdash; Ctrl K</small></button>
+                            <button type="button" data-hs-enter="#index"><i class="fa-solid fa-building"></i><b>VPEL &amp; Rental</b><small>One switch scopes every page</small></button>
+                        </div>
+                        <div class="hs-menu-feat" style="background-image:url('img/Slider-2.jpg')"><span>Every asset, one register</span></div>
                     </div>
                 </div>
 
-                <div class="auth-actions">
-                    <button type="button" id="login-back" class="secondary-btn">Back</button>
-                    <button type="submit" class="primary-btn" id="login-submit">
-                        <span>Sign In</span>
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </button>
+                <div class="hs-dd">
+                    <button type="button" class="hs-link hs-dd-btn" aria-expanded="false">Management <i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="hs-menu">
+                        <div class="hs-menu-grid">
+                            <button type="button" data-hs-enter="#warranty"><i class="fa-solid fa-shield-halved"></i><b>Warranty &amp; AMC</b><small>Expiring in 30 days, expired, active</small></button>
+                            <button type="button" data-hs-enter="#reports"><i class="fa-solid fa-file-invoice"></i><b>System Reports</b><small>Live asset inventory with filters</small></button>
+                            <button type="button" data-hs-enter="#reports"><i class="fa-solid fa-file-excel"></i><b>Excel &amp; PDF Export</b><small>The inventory, ready to share</small></button>
+                            <button type="button" data-hs-enter="#reports"><i class="fa-solid fa-file-import"></i><b>Import Excel</b><small>Add many assets in one go</small></button>
+                        </div>
+                        <div class="hs-menu-feat" style="background-image:url('img/Best-Tech-Park-Pune.jpg')"><span>From purchase to warranty end</span></div>
+                    </div>
                 </div>
-            </form>
 
-            <!-- Step 3: signed in, opening the dashboard -->
-            <div id="step-success" class="auth-success auth-panel" aria-live="polite" hidden>
-                <h2>Welcome, <span id="success-name"></span></h2>
-                <p>Opening your dashboard…</p>
-                <div class="auth-success-bar"></div>
+                <div class="hs-dd">
+                    <button type="button" class="hs-link hs-dd-btn" aria-expanded="false">Administration <i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="hs-menu">
+                        <div class="hs-menu-grid">
+                            <button type="button" data-hs-enter="#settings"><i class="fa-solid fa-user-shield"></i><b>Users &amp; Access</b><small>Login access for every user</small></button>
+                            <button type="button" data-hs-enter="#settings"><i class="fa-solid fa-key"></i><b>Role-Based Access</b><small>Page permissions for each role</small></button>
+                            <button type="button" data-hs-enter="#settings"><i class="fa-solid fa-right-to-bracket"></i><b>Login History</b><small>Online now, sign-ins, failed attempts</small></button>
+                            <button type="button" data-hs-enter="#settings"><i class="fa-solid fa-clock-rotate-left"></i><b>Work History</b><small>Who added, edited, deleted or exported</small></button>
+                        </div>
+                        <div class="hs-menu-feat" style="background-image:url('img/Best-IT-Park-Pune.jpg')"><span>Who did what, on record</span></div>
+                    </div>
+                </div>
+
+                <div class="hs-dd">
+                    <button type="button" class="hs-link hs-dd-btn" aria-expanded="false">Resources <i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="hs-menu hs-menu-sm">
+                        <div class="hs-menu-grid hs-menu-1">
+                            <button type="button" data-hs-go="hs-steps"><i class="fa-solid fa-route"></i><b>How it works</b><small>Purchase to report in 3 steps</small></button>
+                            <button type="button" data-hs-go="hs-faq"><i class="fa-solid fa-circle-question"></i><b>FAQ</b><small>Common questions answered</small></button>
+                            <button type="button" data-hs-go="hs-foot"><i class="fa-solid fa-address-card"></i><b>Contact</b><small>VIRTUOSO, Kharadi, Pune</small></button>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+            <div class="hs-head-r">
+                <button type="button" class="hs-btn" data-hs-enter>Sign In</button>
+            </div>
+        </header>
+
+        <!-- ---------- hero: screen cards over a dusk sky ---------- -->
+        <section class="hs-hero" id="hsHero">
+            <div class="hs-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+
+            <div class="hs-hero-in">
+                <span class="hs-eyebrow">IT ASSETS &middot; by VIRTUOSO</span>
+                <h1 class="hs-title"><span>Every asset tracked.</span><span>Every asset <em>secured.</em></span></h1>
+                <p class="hs-lead">One register for <b class="hs-rot">laptops, desktops, software &amp; networking</b></p>
+                <div class="hs-quick">
+                    <button type="button" data-hs-enter="#assets">+ Add New Asset</button>
+                    <button type="button" data-hs-enter="#index">Dashboard</button>
+                    <button type="button" data-hs-enter="#warranty">Warranty Mgmt</button>
+                    <button type="button" data-hs-enter="#reports">Reports &amp; Exports</button>
+                </div>
+            </div>
+
+            <!-- 3D carousel: the centre screen is the one whose tab is lit; the screens
+                 either side stand angled. It steps on every 1.5 s, or on a tab / card click. -->
+            <div class="hs-stage">
+                <div class="hs-flow" id="hsFlow" aria-hidden="true">
+                    <div class="hs-slide" data-i="0" data-pos="0">
+                        <div class="hs-browser">
+                            <div class="hs-bar"><i></i><i></i><i></i><span>it-assets / dashboard</span></div>
+                            <div class="hs-screen">
+                                <div class="hs-view">
+                                    <div class="hs-v-title">Virtuoso Projects &amp; Engineers Pvt Ltd</div>
+                                    <div class="hs-kpis">
+                                        <div><small>Total IT Assets</small><b>148</b><i>VPEL 96 + Rental 52</i></div>
+                                        <div><small>Assets In Use</small><b>121</b><i>82% of total</i></div>
+                                        <div><small>Assets In Stock</small><b>27</b><i>18% of total</i></div>
+                                        <div><small>Software Licenses</small><b>34</b><i>VPEL 34</i></div>
+                                    </div>
+                                    <div class="hs-b-bars hs-mini-bars"><i style="--h:80%"></i><i style="--h:55%"></i><i style="--h:30%"></i><i style="--h:45%"></i><i style="--h:22%"></i><i style="--h:38%"></i></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hs-slide" data-i="1" data-pos="1">
+                        <div class="hs-browser">
+                            <div class="hs-bar"><i></i><i></i><i></i><span>it-assets / asset-master</span></div>
+                            <div class="hs-screen">
+                                <div class="hs-view">
+                                    <div class="hs-v-title">Add New Asset</div>
+                                    <div class="hs-form">
+                                        <label><small>Asset Tag Number</small><span>TAG-101</span></label>
+                                        <label><small>Serial Number</small><span>5CD2341XYZ</span></label>
+                                        <label><small>Device Type</small><span>Laptop</span></label>
+                                        <label><small>Make &amp; Model</small><span>Dell Latitude 5430</span></label>
+                                        <label><small>Ownership</small><span>VPEL</span></label>
+                                        <label><small>Status</small><span>In Use</span></label>
+                                    </div>
+                                    <div class="hs-total">Save Asset <b>&#10003; saved</b></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hs-slide" data-i="2" data-pos="2">
+                        <div class="hs-browser">
+                            <div class="hs-bar"><i></i><i></i><i></i><span>it-assets / warranty</span></div>
+                            <div class="hs-screen">
+                                <div class="hs-view">
+                                    <div class="hs-v-title">Warranty &amp; AMC Management</div>
+                                    <div class="hs-tbl hs-tbl-4">
+                                        <div class="hs-tr hs-th"><span>Asset Tag</span><span>Device</span><span>Warranty End</span><span>Status</span></div>
+                                        <div class="hs-tr"><span>TAG-101</span><span>Laptop</span><span>12 Mar 2028</span><span><em class="hs-pill ok">Active</em></span></div>
+                                        <div class="hs-tr"><span>TAG-087</span><span>Desktop</span><span>20 Dec 2026</span><span><em class="hs-pill warn">Expiring</em></span></div>
+                                        <div class="hs-tr"><span>TAG-042</span><span>Printer</span><span>05 Aug 2026</span><span><em class="hs-pill bad">Expired</em></span></div>
+                                        <div class="hs-tr"><span>TAG-118</span><span>Monitor</span><span>30 Jun 2027</span><span><em class="hs-pill ok">Active</em></span></div>
+                                        <div class="hs-tr"><span>TAG-063</span><span>Server</span><span>14 Jan 2027</span><span><em class="hs-pill warn">Expiring</em></span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hs-slide" data-i="3" data-pos="-2">
+                        <div class="hs-browser">
+                            <div class="hs-bar"><i></i><i></i><i></i><span>it-assets / reports</span></div>
+                            <div class="hs-screen">
+                                <div class="hs-view">
+                                    <div class="hs-v-title">System Reports &amp; Exports</div>
+                                    <div class="hs-bom">
+                                        <div><span>Laptop</span><i style="--w:88%"></i></div>
+                                        <div><span>Desktop</span><i style="--w:52%"></i></div>
+                                        <div><span>Monitor</span><i style="--w:64%"></i></div>
+                                        <div><span>Printer</span><i style="--w:18%"></i></div>
+                                        <div><span>Networking Device</span><i style="--w:26%"></i></div>
+                                    </div>
+                                    <div class="hs-total">Export Excel &middot; Export PDF <b>&#10003; ready</b></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hs-slide" data-i="4" data-pos="-1">
+                        <div class="hs-browser">
+                            <div class="hs-bar"><i></i><i></i><i></i><span>it-assets / settings</span></div>
+                            <div class="hs-screen">
+                                <div class="hs-view">
+                                    <div class="hs-v-title">Users &amp; Access Control</div>
+                                    <div class="hs-tbl hs-tbl-3">
+                                        <div class="hs-tr hs-th"><span>Role Name</span><span>Permissions</span><span>Users</span></div>
+                                        <div class="hs-tr"><span>Super Admin</span><span>Full access</span><span>2</span></div>
+                                        <div class="hs-tr"><span>Employee</span><span>Dashboard &middot; Reports</span><span>14</span></div>
+                                    </div>
+                                    <div class="hs-online"><i></i> Login History &mdash; <b>3 online</b> &middot; sign-ins today 11</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="hs-pills" role="tablist" id="hsPills">
+                    <button type="button" class="active" data-i="0">Dashboard</button>
+                    <button type="button" data-i="1">Asset Master</button>
+                    <button type="button" data-i="2">Warranty</button>
+                    <button type="button" data-i="3">Reports</button>
+                    <button type="button" data-i="4">Access</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- device and scope chips ---------- -->
+        <div class="hs-marquee">
+            <div class="hs-track">
+                <span>Laptop</span><span>Desktop</span><span>Server</span><span>Printer</span><span>Monitor</span><span>Software</span><span>Networking Device</span><span>VPEL</span><span>Rental</span><span>In Stock</span><span>In Use</span><span>Under Repair</span><span>Warranty &amp; AMC</span><span>Excel</span><span>PDF</span>
             </div>
         </div>
-    </main>
+
+        <!-- ---------- bento features ---------- -->
+        <section class="hs-sec" id="hs-features">
+            <div class="hs-sec-head">
+                <span class="hs-kicker">Everything in one register</span>
+                <h2>Built for how <em>IT assets</em> are really tracked.</h2>
+            </div>
+            <div class="hs-bento">
+                <article class="hs-b hs-b-wide">
+                    <div><h3>Live dashboard</h3><p>Total IT assets, in use, in stock, desktops, software licenses, monitors, printers and networking devices &mdash; counted live.</p></div>
+                    <div class="hs-b-bars"><i style="--h:60%"></i><i style="--h:30%"></i><i style="--h:90%"></i><i style="--h:55%"></i><i style="--h:30%"></i><i style="--h:75%"></i></div>
+                </article>
+                <article class="hs-b hs-b-dark">
+                    <i class="fa-solid fa-shield-halved hs-b-ic"></i><h3>Warranty alerts</h3><p>Expiring in 30 days, expired and active &mdash; for every asset.</p>
+                </article>
+                <article class="hs-b">
+                    <i class="fa-solid fa-building hs-b-ic"></i><h3>VPEL &amp; Rental</h3><p>One switch scopes every page; Rental assets carry their Rental Charges (&#8377;).</p>
+                </article>
+                <article class="hs-b hs-b-photo"><div class="hs-slides hs-slides-1"><i style="background-image:url('img/Slider-2.jpg')"></i></div>
+                    <h3>Managed in Pune</h3>
+                </article>
+                <article class="hs-b hs-b-wide hs-b-rose">
+                    <div><h3>Reports on demand</h3><p>Live asset inventory with Day, Month and Year filters &mdash; export it to Excel or PDF, or add assets from Excel.</p></div>
+                    <div class="hs-b-doc"><i></i><i></i><i class="s"></i><i></i></div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ---------- photo band ---------- -->
+        <section class="hs-band">
+            <div class="hs-band-img hs-slides"><i style="background-image:url('img/Best-Tech-Park-Pune.jpg')"></i><i style="background-image:url('img/Best-IT-Park-Pune.jpg')"></i><i style="background-image:url('img/Slider-2.jpg')"></i></div>
+            <div class="hs-band-txt">
+                <span class="hs-kicker hs-kicker-l">VIRTUOSO &middot; AP4 Tech Park, Kharadi</span>
+                <h2>Every asset tracked &amp; <em>secured.</em></h2>
+            </div>
+        </section>
+
+        <!-- ---------- 3 steps ---------- -->
+        <section class="hs-sec hs-steps" id="hs-steps">
+            <div class="hs-steps-l">
+                <span class="hs-kicker hs-kicker-l">How it works</span>
+                <h2>Purchase to report in <em>3 steps.</em></h2>
+                <ol id="hsSteps">
+                    <li class="active" data-step="0"><b>Add the asset</b><span>Asset tag, serial number, device type, make &amp; model, configuration and ownership.</span></li>
+                    <li data-step="1"><b>Assign &amp; track</b><span>Employee name &amp; ID, manager, status and warranty end date.</span></li>
+                    <li data-step="2"><b>Report &amp; audit</b><span>Warranty tracker, Excel / PDF reports, login and work history.</span></li>
+                </ol>
+            </div>
+            <div class="hs-step-card">
+                <div class="hs-sv active" data-sv="0"><span>Step 1</span><h3>Add New Asset</h3><p>Asset Tag &middot; Serial Number &middot; Device Type &middot; Make &amp; Model</p><button type="button" class="hs-btn" data-hs-enter="#assets">Add an asset</button></div>
+                <div class="hs-sv" data-sv="1"><span>Step 2</span><h3>Purchase &amp; Warranty</h3><p>Ownership &middot; Employee &middot; Status &middot; Warranty End Date</p><button type="button" class="hs-btn" data-hs-enter="#warranty">Open warranty</button></div>
+                <div class="hs-sv" data-sv="2"><span>Step 3</span><h3>Reports &amp; Exports</h3><p>Live Inventory &middot; Excel &middot; PDF &middot; Work History</p><button type="button" class="hs-btn" data-hs-enter="#reports">Open reports</button></div>
+            </div>
+        </section>
+
+        <!-- ---------- teams ---------- -->
+        <section class="hs-sec" id="hs-teams">
+            <div class="hs-sec-head">
+                <span class="hs-kicker">For every desk</span>
+                <h2>Admin-ready. <em>Audit-friendly.</em></h2>
+            </div>
+            <div class="hs-tabs" id="hsTeamTabs">
+                <button type="button" class="active" data-team="admin">IT Admin</button>
+                <button type="button" data-team="mgr">Managers</button>
+                <button type="button" data-team="audit">Audit</button>
+            </div>
+            <div class="hs-team active" data-team="admin">
+                <div class="hs-tc"><i class="fa-solid fa-laptop"></i><b>Add &amp; edit assets</b><p>Asset Master keeps the configuration: processor, RAM, storage, OS and MAC address.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-file-import"></i><b>Import from Excel</b><p>Add many assets at once from a spreadsheet.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-key"></i><b>Login access</b><p>Create logins, set temporary passwords, block or unblock.</p></div>
+            </div>
+            <div class="hs-team" data-team="mgr">
+                <div class="hs-tc"><i class="fa-solid fa-chart-pie"></i><b>Live dashboard</b><p>Counts and charts refresh on their own.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-shield-halved"></i><b>Warranty in view</b><p>Expiring, expired and active at a glance.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-indian-rupee-sign"></i><b>Rental charges</b><p>Rent per rental asset, in reports and exports.</p></div>
+            </div>
+            <div class="hs-team" data-team="audit">
+                <div class="hs-tc"><i class="fa-solid fa-clock-rotate-left"></i><b>Work History</b><p>Who added, edited, deleted, imported or exported assets &mdash; with what changed.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-right-to-bracket"></i><b>Login History</b><p>Online now, sign-ins, failed attempts &mdash; export CSV.</p></div>
+                <div class="hs-tc"><i class="fa-solid fa-user-shield"></i><b>Role-based access</b><p>Each role opens only the pages it is allowed.</p></div>
+            </div>
+        </section>
+
+        <!-- ---------- exports ---------- -->
+        <section class="hs-sec" id="hs-docs">
+            <div class="hs-sec-head hs-sec-head-row">
+                <div><span class="hs-kicker">Reports &amp; Exports</span><h2>Exported, not <em>re-typed.</em></h2></div>
+                <button type="button" class="hs-btn hs-btn-ghost" data-hs-enter="#reports">Open Reports &rarr;</button>
+            </div>
+            <div class="hs-docs">
+                <button type="button" class="hs-dc" data-hs-enter="#reports"><div class="hs-dc-art hs-dc-xls"><i class="fa-solid fa-file-excel"></i></div><b>Asset Inventory</b><small>Excel &middot; Export Excel</small></button>
+                <button type="button" class="hs-dc" data-hs-enter="#reports"><div class="hs-dc-art hs-dc-pdf"><i class="fa-solid fa-file-pdf"></i></div><b>Asset Report</b><small>PDF &middot; Export PDF</small></button>
+                <button type="button" class="hs-dc" data-hs-enter="#reports"><div class="hs-dc-art hs-dc-word"><i class="fa-solid fa-file-import"></i></div><b>Excel Import</b><small>Add assets from a sheet</small></button>
+                <button type="button" class="hs-dc" data-hs-enter="#settings"><div class="hs-dc-art hs-dc-bom"><i class="fa-solid fa-clock-rotate-left"></i></div><b>Login &amp; Work History</b><small>CSV &middot; Export CSV</small></button>
+            </div>
+        </section>
+
+        <!-- ---------- FAQ ---------- -->
+        <section class="hs-sec hs-faq-wrap" id="hs-faq">
+            <div class="hs-sec-head">
+                <span class="hs-kicker">FAQ</span>
+                <h2>Good <em>questions.</em></h2>
+                <p class="hs-muted">Quick answers about how IT Asset Management works.</p>
+            </div>
+            <div class="hs-faq">
+                <details><summary>What do All, VPEL and Rental do?</summary><p>They scope every page &mdash; dashboard, Asset Master, warranty and reports &mdash; to that ownership, with a live count on each tab.</p></details>
+                <details><summary>Can I add many assets at once?</summary><p>Yes. Reports &rarr; Import Excel adds assets from a spreadsheet; Export Excel and Export PDF give the live inventory back.</p></details>
+                <details><summary>How are warranties tracked?</summary><p>Warranty Mgmt reads each asset's warranty end date and sorts it into Expiring in 30 days, Expired or Active.</p></details>
+                <details><summary>A user forgot the password &mdash; what now?</summary><p>In Settings, set a temporary password and give it to the user. When they sign in with it, a pop-up asks for a new password and confirm password before the app opens.</p></details>
+                <details><summary>Who can add, edit or delete assets?</summary><p>Each role gets its own permissions: Dashboard, Asset Master (Add), Edit Asset, Delete Asset, Warranty Mgmt, Reports and Settings. Super Admin has full access.</p></details>
+                <details><summary>Can I see who changed an asset?</summary><p>Work History records who added, edited, deleted, imported or exported assets, and every login / access change &mdash; with what changed.</p></details>
+            </div>
+        </section>
+
+        <!-- ---------- CTA ---------- -->
+        <section class="hs-cta">
+            <h2>Every asset, tracked from <em>here.</em></h2>
+            <div><button type="button" class="hs-btn hs-btn-light" data-hs-enter="#assets">Add New Asset</button><button type="button" class="hs-btn hs-btn-line" data-hs-enter>Sign In</button></div>
+        </section>
+
+        <!-- ---------- footer ---------- -->
+        <footer class="hs-foot" id="hs-foot">
+            <div class="hs-foot-visit" style="background-image:url('img/images.jpg')"><span>Visit us</span></div>
+            <div class="hs-foot-brand"><img src="logo-wordmark.png" alt="VIRTUOSO" width="300" height="33"><p>Virtuoso Projects &amp; Engineers Pvt. Ltd.<br>AP4 Tech Park, Kharadi, Pune</p></div>
+            <div><b>Assets</b><a href="#" data-hs-enter="#index">Dashboard</a><a href="#" data-hs-enter="#assets">Asset Master</a><a href="#" data-hs-enter="#warranty">Warranty Mgmt</a></div>
+            <div><b>Reports</b><a href="#" data-hs-enter="#reports">Live Inventory</a><a href="#" data-hs-enter="#reports">Excel &amp; PDF Export</a><a href="#" data-hs-enter="#settings">Users &amp; Access</a></div>
+            <div><b>Contact</b><a href="mailto:sales@vpel.in">sales@vpel.in</a><a href="tel:+918380096751">+91-8380096751</a><span>vpel.in</span></div>
+            <small class="hs-copy">&copy; VIRTUOSO &middot; IT ASSET MANAGEMENT</small>
+        </footer>
+    </div>
+
+    <!-- =============================================================
+         SIGN-IN - split screen: VIRTUOSO brand panel left, the sign-in card
+         right. The card (#auth-card and everything in it) is unchanged, so
+         auth.js runs the same Welcome -> Sign in -> Dashboard steps.
+         Styles: login.css
+         ============================================================= -->
+    <div id="loginScreen">
+        <div class="vl-wrap">
+            <section class="vl-brand" aria-hidden="true">
+                <div class="vl-glow"></div>
+                <span class="vl-eyebrow">VIRTUOSO PROJECTS &amp; ENGINEERS</span>
+                <h1 class="vl-title">Every asset<br>tracked &amp; <em>secured.</em></h1>
+                <p class="vl-sub">IT Asset Management &mdash; laptops, desktops, software and networking, VPEL and Rental, in one secure workspace.</p>
+                <div class="vl-video vl-photo">
+                    <div class="hs-slides"><i style="background-image:url('img/Best-IT-Park-Pune.jpg')"></i><i style="background-image:url('img/Best-Tech-Park-Pune.jpg')"></i><i style="background-image:url('img/Slider-2.jpg')"></i></div>
+                    <div class="vl-photo-txt">
+                        <span>VIRTUOSO PROJECTS &amp; ENGINEERS</span>
+                        <strong>IT ASSETS</strong>
+                        <p>Every asset tracked &amp; secured &mdash; one register.</p>
+                    </div>
+                </div>
+                <div class="vl-foot">Engineering &middot; Control &middot; Automation &middot; Innovation</div>
+            </section>
+
+            <section class="vl-panel">
+                <div class="vl-form-wrap">
+        <main class="auth-container">
+                <div class="auth-card" id="auth-card">
+                    <div class="auth-header">
+                        <h1 class="auth-logo">
+                            <img src="logo-wordmark.png" alt="Virtuoso" width="300" height="33">
+                        </h1>
+                        <p id="auth-subtitle">Sign in to continue</p>
+                        <div class="typewriter-container">
+                            <span id="system-welcome-label" class="typewriter-text"></span><span
+                                class="typewriter-cursor"></span>
+                        </div>
+                    </div>
+
+                    <ol class="auth-steps" aria-label="Sign-in progress">
+                        <li data-step="welcome"><span>1</span>Welcome</li>
+                        <li data-step="login"><span>2</span>Sign in</li>
+                        <li data-step="enter"><span>3</span>Dashboard</li>
+                    </ol>
+
+                    <div id="alert-message" class="alert-message" role="alert" hidden></div>
+
+                    <!-- Step 1: welcome swipe -->
+                    <div id="step-welcome" class="auth-panel">
+                        <div class="slide-container" id="slide-container">
+                            <span class="slide-text">Slide to Login</span>
+                            <div class="slide-fill" id="slide-fill"></div>
+                            <button type="button" class="slide-thumb" id="slide-thumb"
+                                aria-label="Slide to login, or press Enter">
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        </div>
+                        <p class="auth-hint"><i class="fa-solid fa-lock"></i> Protected sign-in</p>
+                    </div>
+
+                    <!-- Step 2: credentials, checked by the server against the user database -->
+                    <form id="login-form" class="auth-form auth-panel" novalidate hidden>
+                        <div class="form-group">
+                            <label for="login-username">Username</label>
+                            <div class="input-with-icon">
+                                <i class="fa-regular fa-user"></i>
+                                <input type="text" id="login-username" placeholder="Enter your username" autocomplete="username"
+                                    autocapitalize="none" spellcheck="false" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="login-password">Password</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-lock"></i>
+                                <input type="password" id="login-password" placeholder="Enter your password"
+                                    autocomplete="current-password" required>
+                                <button type="button" class="toggle-password" id="toggle-password" aria-label="Show password">
+                                    <i class="fa-regular fa-eye-slash"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="auth-actions">
+                            <button type="button" id="login-back" class="secondary-btn">Back</button>
+                            <button type="submit" class="primary-btn" id="login-submit">
+                                <span>Sign In</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Step 3: signed in, opening the dashboard -->
+                    <div id="step-success" class="auth-success auth-panel" aria-live="polite" hidden>
+                        <h2>Welcome, <span id="success-name"></span></h2>
+                        <p>Opening your dashboard…</p>
+                        <div class="auth-success-bar"></div>
+                    </div>
+                </div>
+            </main>
+                    <a class="vl-back" href="#" data-hs-home><i class="fa-solid fa-arrow-left"></i> Back to home</a>
+                </div>
+            </section>
+        </div>
+    </div>
 
     <!-- Pop-up: signed in with the TEMPORARY password from the admin -> choose a new password.
          auth.js showNewPasswordForm(); server: POST /api/auth/set-new-password -->
@@ -156,7 +507,8 @@
         </form>
     </div>
 
-    <script src="auth.js?v=24"></script>
+    <script src="home.js?v=2"></script>
+    <script src="auth.js?v=25"></script>
 </body>
 
 </html>

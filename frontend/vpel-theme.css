@@ -1,0 +1,652 @@
+/* ============================================================
+   VIRTUOSO · IT ASSET MANAGER — IO COUNT LOOK (2026-12-01)
+   Loaded last on index.html. Same shell as IO COUNT:
+     header band (white fading to a VIRTUOSO maroon blush)
+     -> horizontal menu bar under it (replaced the sidebar)
+     -> white page with a faint maroon fade.
+   Presentation only: no content, id or behaviour is changed here.
+   Static: hover changes colour, nothing lifts or sweeps.
+   ============================================================ */
+
+:root {
+    /* VIRTUOSO maroon scale (same values as IO COUNT) */
+    --vm-900: #4a0a14;
+    --vm-800: #6b0f1a;
+    --vm-700: #7f1626;
+    --vm-500: #a8384b;
+    --vm-300: #df9aa6;
+    --vm-tint: #fbf3f5;
+    --vm-tint-2: #f6e6ea;
+    --vm-line: #eedde1;
+
+    /* the design-system tokens every component reads, moved to maroon */
+    --brand: #7f1626;
+    --brand-hover: #6b0f1a;
+    --brand-light: rgba(127, 22, 38, .08);
+    --indigo: #7f1626;
+    --indigo-2: #a8384b;
+    --violet: #6b0f1a;
+    --maroon: #6b0f1a;
+    --line: #eedde1;
+    --line-soft: #f3eaec;
+    --border: #eadfe2;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #faf5f6;
+
+    --primary: var(--brand);
+    --blue-primary: var(--brand);
+    --red-primary: var(--brand);
+    --red-hover: var(--brand-hover);
+    --red-light: var(--brand-light);
+    --red-glow: rgba(127, 22, 38, .22);
+
+    --shadow-card: 0 1px 2px rgba(74, 10, 20, .04), 0 10px 24px -18px rgba(74, 10, 20, .22);
+    --shadow-kpi: 0 1px 2px rgba(74, 10, 20, .04), 0 8px 22px -18px rgba(74, 10, 20, .30);
+
+    --hdr-h: 92px;
+}
+
+:focus-visible { outline-color: var(--vm-700); }
+a { color: var(--vm-700); }
+::selection { background: rgba(127, 22, 38, .16); }
+.content-area::-webkit-scrollbar-thumb { background: rgba(127, 22, 38, .22); }
+.content-area::-webkit-scrollbar-thumb:hover { background: rgba(127, 22, 38, .40); }
+
+/* ============================================================
+   1. HEADER BAND — brand · AP4 photo strip · tagline
+   ============================================================ */
+.app-header {
+    height: var(--hdr-h);
+    padding-right: 26px;
+    border: 1px solid var(--vm-line);
+    border-top: 0;
+    border-radius: 0 0 16px 16px;
+    background:
+        radial-gradient(45% 160% at 96% 0%, rgba(127, 22, 38, .14) 0%, rgba(127, 22, 38, 0) 65%),
+        linear-gradient(100deg, #ffffff 0%, #ffffff 38%, #fdf6f7 62%, #f8e9ec 84%, #f3dfe3 100%);
+    box-shadow: 0 8px 22px -16px rgba(74, 10, 20, .40);
+}
+
+/* static header: no orbs, circuit lines, spotlight or logo sweep */
+.hdr-deco,
+.hdr-spotlight,
+.hdr-drl,
+.mobile-menu-btn { display: none !important; }
+.hdr-mark::after { display: none; }
+.hdr-brand:hover .hdr-logo { transform: none; }
+
+.hdr-brand { margin-left: 22px; }
+.hdr-mark img { height: 32px; }
+.hdr-subtitle {
+    margin-top: 5px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--vm-800);
+}
+
+/* photo strip runs from the brand up to the tagline (search moved to the menu bar) */
+.hdr-slideshow { left: 280px; right: 190px; }
+.hdr-slides {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
+}
+.hdr-slides::after {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .14), transparent 35%, transparent 70%, rgba(74, 10, 20, .14));
+}
+.hdr-dots { left: 26px; bottom: 10px; background: rgba(74, 10, 20, .28); }
+.hdr-dots i.on::after { background: linear-gradient(90deg, #fff, var(--vm-tint-2)); }
+
+.hdr-tagline {
+    margin-left: auto;
+    position: relative;
+    z-index: 3;
+    animation: none !important;
+    background: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    color: var(--vm-900) !important;
+    -webkit-text-fill-color: var(--vm-900);
+    border-left: 1.5px solid rgba(107, 15, 26, .25) !important;
+}
+.hdr-tagline::before,
+.hdr-tagline::after { display: none !important; }
+
+/* ============================================================
+   2. MENU BAR — horizontal, under the header (replaced the sidebar)
+   ============================================================ */
+.main-content > .hdr-nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 0 20px;
+    margin: 10px 0 0;
+    background: #ffffff;
+    border-top: 1px solid var(--vm-line);
+    border-bottom: 1px solid var(--vm-line);
+    box-shadow: 0 6px 16px -14px rgba(74, 10, 20, .35);
+    position: relative;
+    z-index: 4;
+}
+
+.hdr-nav .sidebar-nav {
+    display: flex !important;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    height: auto;
+    padding: 0 !important;
+    margin: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+.hdr-nav .sidebar-nav::-webkit-scrollbar { display: none; }
+
+.hdr-nav .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+/* a group whose links the role filter hid takes its divider with it */
+.hdr-nav .nav-links:not(:has(li:not([style*="display: none"]))) { display: none; }
+.hdr-nav .nav-links:not(:has(li:not([style*="display: none"]))) + .nav-sep { display: none; }
+.hdr-nav .nav-links li { display: block; }
+
+/* thin divider between groups (Main | Assets | Management | Administration) */
+.hdr-nav .nav-sep {
+    flex: none;
+    width: 1px;
+    height: 22px;
+    margin: 0 8px;
+    background: var(--vm-line);
+}
+
+.hdr-nav .nav-links li a,
+.sidebar-collapsed .hdr-nav .nav-links li a,
+.sidebar-collapsed .hdr-nav .nav-links li.active a {
+    position: relative;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px !important;
+    height: 52px;
+    margin: 0 !important;
+    padding: 0 14px !important;
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: .01em;
+    white-space: nowrap;
+    color: #475569 !important;
+    background: transparent !important;
+    border: 0;
+    border-top: 3px solid transparent;
+    border-bottom: 3px solid transparent;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease !important;
+}
+.hdr-nav .nav-links li a::before { display: none !important; }
+.hdr-nav .nav-label,
+.sidebar-collapsed .hdr-nav .nav-label { display: inline !important; overflow: visible; }
+
+.hdr-nav .nav-links li a i.nav-ico {
+    flex: 0 0 17px;
+    width: 17px !important;
+    height: 17px !important;
+    color: #94a3b8 !important;
+    background: none !important;
+    box-shadow: none !important;
+}
+.hdr-nav .nav-links li a i.nav-ico svg { width: 17px; height: 17px; }
+
+.hdr-nav .nav-links li a:hover {
+    color: var(--vm-900) !important;
+    background: #faf6f7 !important;
+}
+.hdr-nav .nav-links li a:hover i.nav-ico { color: var(--vm-800) !important; }
+
+.hdr-nav .nav-links li.active a {
+    color: var(--vm-800) !important;
+    font-weight: 700 !important;
+    border-bottom-color: var(--vm-800);
+    background: linear-gradient(180deg, #ffffff 0%, var(--vm-tint) 100%) !important;
+}
+.hdr-nav .nav-links li.active a i.nav-ico { color: var(--vm-800) !important; }
+.hdr-nav .nav-links li a:focus-visible { outline: 2px solid var(--vm-700); outline-offset: -4px; }
+
+/* warranty alert badge (main.js) */
+.hdr-nav .nav-badge {
+    position: static !important;
+    margin: 0 0 0 2px !important;
+    min-width: 18px;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.3;
+    color: #fff !important;
+    background: var(--vm-800) !important;
+}
+
+/* ownership scope (All / VPEL / Rental) as a compact segmented control */
+.hdr-nav .company-switcher,
+.sidebar-collapsed .hdr-nav .company-switcher {
+    flex: none;
+    display: flex !important;
+    gap: 2px;
+    margin: 0 4px 0 8px;
+    padding: 3px;
+    background: #faf5f6;
+    border: 1px solid var(--vm-line);
+    border-radius: 9px;
+}
+.hdr-nav .switcher-btn {
+    flex: none;
+    flex-direction: row;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #6b5a5e;
+    box-shadow: none;
+}
+.hdr-nav .switcher-btn:hover { color: var(--vm-900); }
+.hdr-nav .switcher-btn.active {
+    background: #fff;
+    color: var(--vm-800);
+    box-shadow: 0 1px 2px rgba(74, 10, 20, .10), inset 0 0 0 1px var(--vm-line);
+}
+.hdr-nav .switcher-count {
+    padding: 0 6px;
+    font-size: 10.5px;
+    line-height: 1.6;
+    background: rgba(74, 10, 20, .06);
+}
+.hdr-nav .switcher-btn.active .switcher-count { background: var(--vm-800); color: #fff; }
+
+/* asset search (Ctrl K) */
+.hdr-nav .search-bar {
+    flex: 0 1 270px;
+    min-width: 170px;
+    height: 34px;
+    margin-left: 6px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--vm-line);
+    background: #fff;
+    box-shadow: none;
+}
+.hdr-nav .search-bar > i { color: #a8959a; font-size: 12.5px; }
+.hdr-nav .search-bar input { font-size: 12.5px; }
+.hdr-nav .kbd-chip { color: var(--vm-800); background: var(--vm-tint); border-color: #f0dde1; }
+.hdr-nav .search-bar:focus-within {
+    background: #fff;
+    border-color: var(--vm-700);
+    box-shadow: 0 0 0 3px rgba(127, 22, 38, .12);
+}
+
+/* signed-in user + log out */
+.hdr-nav-user {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 8px;
+    padding: 4px 6px 4px 16px;
+    border: 0;
+    border-left: 1px solid var(--vm-line);
+    border-radius: 0;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.hdr-nav-user .user-avatar {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #fff;
+    background: var(--vm-800);
+}
+.hdr-nav-user .user-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.hdr-nav-user .name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hdr-nav-user .role {
+    margin-top: 2px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: #8b8f99;
+    white-space: nowrap;
+}
+.hdr-nav-user:hover .name { color: var(--vm-800); }
+.hdr-nav-user:focus-visible { outline: 2px solid var(--vm-700); outline-offset: 2px; border-radius: 8px; }
+
+.hdr-nav-logout {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    margin-left: 8px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    background: #fff;
+    border: 1px solid var(--vm-line);
+    border-radius: 8px;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.hdr-nav-logout:hover,
+.hdr-nav-logout:focus-visible { color: #b91c1c; background: #fdf0f2; border-color: #f3c9d0; outline: none; }
+
+/* search results list: maroon accents */
+.search-result-item:hover,
+.search-result-item.active { background: var(--vm-tint); border-left-color: var(--vm-700); }
+.search-dropdown-foot button { color: var(--vm-800); }
+
+/* ============================================================
+   3. PAGES — white with a faint maroon fade
+   ============================================================ */
+.main-content > .content-area {
+    padding: 20px 22px 28px;
+    background:
+        radial-gradient(55% 45% at 100% 0%, rgba(127, 22, 38, .055) 0%, rgba(127, 22, 38, 0) 70%),
+        radial-gradient(45% 40% at 0% 100%, rgba(127, 22, 38, .04) 0%, rgba(127, 22, 38, 0) 70%),
+        #ffffff;
+}
+
+/* page title row: maroon uppercase title, note on the right */
+.dashboard-header { margin-bottom: 16px; }
+.dashboard-header h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    color: var(--vm-900);
+}
+.dashboard-header h1 > i { font-size: 13px; color: var(--vm-800); }
+.page-header-tag { color: var(--vm-800); background: var(--vm-tint); border: 1px solid #f0dde1; }
+.page-subtitle { font-size: 11.5px; color: #8a6a70; }
+
+/* panels */
+.card-panel {
+    border: 1px solid var(--vm-line);
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #fffdfd 100%);
+    box-shadow: var(--shadow-card);
+}
+.card-panel-header { border-bottom-color: #f3eaec; }
+.card-panel-header h3 { color: var(--vm-900); }
+.card-panel-header h3 i { color: var(--vm-800); opacity: 1; }
+.chart-card .card-panel-header h3 { color: var(--vm-900); }
+
+/* ============================================================
+   4. DASHBOARD KPI CARDS — formal IO COUNT card
+   label + figure + note, white face, maroon rule on the left.
+   The illustrations stay, on the right.
+   ============================================================ */
+.kpi-grid { gap: 16px; }
+.kpi-card,
+.kpi-card.tone-green, .kpi-card.tone-amber, .kpi-card.tone-purple,
+.kpi-card.tone-teal, .kpi-card.tone-sky, .kpi-card.tone-indigo {
+    --tone: #7f1626;
+    --tone-bg: rgba(127, 22, 38, .08);
+    --tone-wash: rgba(127, 22, 38, .05);
+    --tone-line: rgba(127, 22, 38, .30);
+}
+.kpi-card {
+    min-height: 128px;
+    padding: 18px 18px 16px 22px;
+    border-radius: 14px;
+    border: 1px solid #ece3e5;
+    background:
+        linear-gradient(90deg, var(--vm-800) 0, var(--vm-800) 3px, transparent 3px),
+        radial-gradient(90% 120% at 100% 0%, rgba(127, 22, 38, .045) 0%, rgba(127, 22, 38, 0) 60%),
+        #ffffff;
+    box-shadow: var(--shadow-kpi);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.kpi-card:hover,
+.kpi-card:focus-visible {
+    transform: none;
+    border-color: rgba(127, 22, 38, .32);
+    background:
+        linear-gradient(90deg, var(--vm-800) 0, var(--vm-800) 3px, transparent 3px),
+        radial-gradient(90% 120% at 100% 0%, rgba(127, 22, 38, .075) 0%, rgba(127, 22, 38, 0) 60%),
+        #ffffff;
+    box-shadow: 0 1px 2px rgba(74, 10, 20, .05), 0 14px 30px -18px rgba(74, 10, 20, .40);
+}
+.kpi-card:focus-visible { outline: 2px solid var(--vm-800); outline-offset: 2px; }
+
+.kpi-card .kpi-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    color: #6b4a50;
+}
+.kpi-card:hover .kpi-label,
+.kpi-card:focus-visible .kpi-label { color: var(--vm-800); }
+.kpi-value {
+    margin: 6px 0 10px;
+    font-size: 34px;
+    line-height: 1;
+    letter-spacing: -.02em;
+    color: var(--vm-900);
+}
+.kpi-sub {
+    padding-top: 9px;
+    border-top: 1px solid #f3eaec;
+    font-size: 11.5px;
+    color: #7a6266;
+}
+.kpi-sub strong { color: var(--vm-800); }
+.dash-kpis .kpi-art.kpi-ill-wrap { width: 78px; height: 78px; align-self: flex-start; }
+
+/* charts */
+.chart-center strong,
+.gauge-center strong { color: var(--vm-900); }
+.chart-legend li:hover { background: var(--vm-tint); }
+.owner-tag.vpel { background: var(--vm-tint-2); color: var(--vm-800); }
+.live-badge { color: var(--vm-800); }
+.trend-stat strong { color: var(--vm-900); }
+
+/* ============================================================
+   5. TABLES
+   ============================================================ */
+.data-table thead th,
+.data-table th {
+    background: #fbf6f7;
+    color: #6b4a50;
+    border-bottom-color: var(--vm-line);
+}
+.data-table tbody tr:hover > td { background: #fdf8f9; }
+.data-table tr.is-active td { background: var(--vm-tint); }
+.table-container { border-color: var(--vm-line); }
+
+/* ============================================================
+   6. BUTTONS — solid maroon primary, white secondary; no lift / sweep
+   ============================================================ */
+.btn::before, .primary-btn::before, .secondary-btn::before,
+.vendor-btn::before, .filter-btn::before, .res-btn::before { display: none; }
+.btn:hover, .primary-btn:hover, .secondary-btn:hover,
+.filter-btn:hover, .res-btn:hover,
+.btn:active, .primary-btn:active, .secondary-btn:active,
+.filter-btn:active, .res-btn:active { transform: none; box-shadow: none; }
+
+.primary-btn, .btn-primary, .res-btn,
+.secondary-btn, .btn-ghost, .btn {
+    min-height: 34px;
+    padding: 7px 16px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 8px;
+}
+.btn-sm { min-height: 30px; padding: 5px 12px; font-size: 12px; }
+
+.primary-btn, .btn-primary, .res-btn {
+    background: var(--vm-700);
+    border-color: var(--vm-700);
+    color: #fff;
+}
+.primary-btn:hover, .btn-primary:hover, .res-btn:hover {
+    background: var(--vm-800);
+    border-color: var(--vm-800);
+    box-shadow: 0 8px 18px -10px rgba(107, 15, 26, .55);
+}
+.secondary-btn, .btn-ghost {
+    background: #fff;
+    border-color: var(--vm-line);
+    color: #475569;
+}
+.secondary-btn:hover, .btn-ghost:hover { background: #faf6f7; color: var(--vm-900); border-color: #e6cfd4; }
+.btn:focus-visible, .primary-btn:focus-visible, .secondary-btn:focus-visible,
+.vendor-btn:focus-visible, .filter-btn:focus-visible { box-shadow: 0 0 0 3px rgba(127, 22, 38, .22); }
+
+.filter-btn { border-color: var(--vm-line); }
+.filter-btn.active { background: var(--vm-700); border-color: var(--vm-700); color: #fff; }
+
+.vendor-btn, .status-btn {
+    color: var(--vm-800);
+    background: linear-gradient(180deg, #fff, var(--vm-tint));
+    border-color: #ecd3d8;
+}
+.vendor-btn:hover, .status-btn:hover {
+    color: #fff;
+    background: var(--vm-700);
+    border-color: var(--vm-700);
+    box-shadow: 0 0 0 3px rgba(127, 22, 38, .16);
+}
+
+.action-btn:hover { transform: none; background: var(--vm-tint); }
+.edit-btn { color: var(--vm-700); }
+.edit-btn:hover { background: var(--vm-tint-2); color: var(--vm-800); }
+.icon-action:hover { color: var(--vm-800); }
+
+/* ============================================================
+   7. FORMS
+   ============================================================ */
+.form-heading { color: var(--vm-900); }
+.form-heading i { color: var(--vm-800); }
+.form-section + .form-section,
+.form-section { border-color: #f3eaec; }
+.form-control,
+.form-group input,
+.form-group select,
+.form-group textarea,
+.filter-toolbar input,
+.filter-toolbar select {
+    border-color: #e7dcdf;
+    border-radius: 10px;
+}
+.form-control:focus,
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.filter-toolbar input:focus,
+.filter-toolbar select:focus {
+    outline: none;
+    border-color: var(--vm-700);
+    box-shadow: 0 0 0 3px rgba(127, 22, 38, .12);
+}
+.filter-toolbar { border-color: var(--vm-line); }
+.inventory-search:focus-within { border-color: var(--vm-700); box-shadow: 0 0 0 3px rgba(127, 22, 38, .12); }
+.inventory-count strong { color: var(--vm-800); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--vm-700); }
+
+/* ============================================================
+   8. TABS — underline tabs like IO COUNT (Settings)
+   ============================================================ */
+.st-tabs {
+    gap: 0;
+    padding: 0;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--vm-line);
+    border-radius: 0;
+}
+.st-tab {
+    min-height: 42px;
+    padding: 10px 20px;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -1px;
+    color: #475569;
+    font-size: 13px;
+}
+.st-tab:hover { color: var(--vm-900); background: #faf6f7; }
+.st-tab.is-active {
+    background: transparent;
+    color: var(--vm-800);
+    border-bottom-color: var(--vm-800);
+    box-shadow: none;
+}
+
+.lh-stat { --c: var(--vm-700); border-color: var(--vm-line); }
+.lh-stat.is-signin { --c: #7f1626; }
+.lh-stat.is-users { --c: #a8384b; }
+
+/* ============================================================
+   9. MODALS
+   ============================================================ */
+.modal-content { border: 1px solid var(--vm-line); border-radius: 14px; }
+.modal-header { border-bottom-color: #f3eaec; }
+.modal-header h2 { color: #0f172a; }
+.modal-header h2 i { color: var(--vm-800); }
+.modal-footer { border-top-color: #f3eaec; }
+.modal .close:hover { color: var(--vm-800); background: var(--vm-tint); }
+
+/* ============================================================
+   10. SMALL SCREENS — the menu bar scrolls sideways
+   ============================================================ */
+@media (max-width: 1280px) {
+    .hdr-nav .nav-links li a { padding: 0 10px !important; }
+    .hdr-nav .search-bar { flex-basis: 200px; }
+    .hdr-nav-user .user-info { display: none; }
+}
+
+@media (max-width: 980px) {
+    .app-header { border-radius: 0 0 14px 14px; }
+    .main-content > .hdr-nav {
+        flex-wrap: wrap;
+        gap: 6px 8px;
+        padding: 6px 10px;
+        margin-top: 6px;
+    }
+    .hdr-nav .sidebar-nav { flex: 1 1 100%; order: -1; }
+    .hdr-nav .nav-links li a { height: 44px; }
+    .hdr-nav .company-switcher { flex: 1 1 auto; min-width: 0; margin-left: 0; }
+    .hdr-nav .switcher-btn { flex: 1 1 0; min-width: 0; padding: 0 6px; }
+    .hdr-nav-user { padding-left: 8px; }
+    .hdr-nav .search-bar { order: 3; flex: 1 1 100%; min-width: 0; margin-left: 0; }
+    .hdr-nav-user { margin-left: auto !important; }
+    .hdr-nav-user { margin-left: 0; padding-left: 10px; }
+    .hdr-nav-logout span { display: none; }
+    .hdr-nav-logout { margin-left: 4px; }
+}

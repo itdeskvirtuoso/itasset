@@ -23,6 +23,8 @@
     <!-- Design system -->
     <link rel="stylesheet" href="styles.css?v=39">
     <link rel="stylesheet" href="components.css?v=61">
+    <!-- IO COUNT look: white + VIRTUOSO maroon, menu bar under the header -->
+    <link rel="stylesheet" href="vpel-theme.css?v=1">
 </head>
 
 <body class="app-body">
@@ -56,23 +58,8 @@
                 <div class="hdr-dots"></div>
             </div>
 
-            <div class="hdr-controls hdr-enter">
-                <div class="search-bar hdr-surface">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="global-search-input" placeholder="Search Assets, Software, Serials..."
-                        aria-label="Search assets">
-                    <span class="kbd-chip">Ctrl K</span>
-                    <div id="global-search-results" class="search-dropdown"></div>
-                </div>
-                <!-- Signed-in user, filled from the database by renderSignedInUser() in main.js -->
-                <button type="button" class="hdr-chip hdr-surface" id="hdr-user" onclick="openProfileModal()"
-                    title="My profile">
-                    <span class="hdr-user-avatar" id="hdr-user-initial" aria-hidden="true"></span>
-                    <span class="hdr-chip-label">Signed in</span>
-                    <span class="hdr-chip-value" id="hdr-user-name">…</span>
-                    <span class="hdr-user-role" id="hdr-user-role"></span>
-                </button>
-            </div>
+            <!-- Search and the signed-in chip moved to the menu bar under the header
+                 (IO COUNT layout); the photo strip runs up to the tagline. -->
 
             <div class="hdr-tagline hdr-enter" aria-label="Every asset tracked and secured">
                 <span>Every Asset</span>
@@ -94,16 +81,36 @@
         </header>
 
         <div class="app-container">
-            <!-- ====== SIDEBAR ====== -->
-            <aside class="sidebar" aria-label="Main navigation">
-                <div class="sidebar-top">
-                    <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="true"
-                        data-tip="Expand menu (Ctrl+B)"><i class="fa-solid fa-bars"></i><span>Menu</span></button>
-                    <button class="mobile-menu-close" onclick="toggleMobileMenu()" aria-label="Close menu"><i
-                            class="fa-solid fa-xmark"></i></button>
-                </div>
+            <!-- Sidebar replaced by the menu bar inside .main-content (IO COUNT layout) -->
 
-                <div class="company-switcher" role="group" aria-label="Ownership scope">
+            <!-- ====== MAIN ====== -->
+            <main class="main-content">
+                <!-- ====== MENU BAR (IO COUNT layout) ======
+                     Horizontal, right under the header. .nav-links li a[href] are the same
+                     hooks the router and the role filter use; .nav-sep divides the groups
+                     (Main | Assets | Management | Administration). -->
+                <div class="hdr-nav" id="hdrNav">
+                    <nav class="sidebar-nav" aria-label="Main navigation">
+                        <ul class="nav-links" aria-label="Main">
+                            <li class="active"><a href="#index"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></i><span
+                                        class="nav-label">Dashboard</span></a></li></ul>
+                        <span class="nav-sep" aria-hidden="true"></span>
+                        <ul class="nav-links" aria-label="Assets">
+                            <li><a href="#assets"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></i><span class="nav-label">Asset
+                                        Master</span></a></li></ul>
+                        <span class="nav-sep" aria-hidden="true"></span>
+                        <ul class="nav-links" aria-label="Management">
+                            <li><a href="#warranty"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></i><span
+                                        class="nav-label">Warranty Mgmt</span></a></li>
+                            <li><a href="#reports"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></i><span
+                                        class="nav-label">Reports</span></a></li></ul>
+                        <span class="nav-sep" aria-hidden="true"></span>
+                        <ul class="nav-links" aria-label="Administration">
+                            <li><a href="#settings"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></i><span
+                                        class="nav-label">Settings</span></a></li></ul>
+                    </nav>
+
+                    <div class="company-switcher" role="group" aria-label="Ownership scope">
                     <button class="switcher-btn active" onclick="setGlobalOwnership('All', this)">All <span
                             class="switcher-count" id="own-count-all">--</span></button>
                     <button class="switcher-btn" onclick="setGlobalOwnership('VPEL', this)">VPEL <span
@@ -112,59 +119,28 @@
                             class="switcher-count" id="own-count-rental">--</span></button>
                 </div>
 
-                <nav class="sidebar-nav">
-                    <div class="nav-group">
-                        <div class="nav-section-title">Main</div>
-                        <ul class="nav-links">
-                            <li class="active"><a href="#index"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></i><span
-                                        class="nav-label">Dashboard</span></a></li>
-                        </ul>
-                    </div>
-                    <div class="nav-group">
-                        <div class="nav-section-title">Assets</div>
-                        <ul class="nav-links">
-                            <li><a href="#assets"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></i><span class="nav-label">Asset
-                                        Master</span></a></li>
-                        </ul>
-                    </div>
-                    <div class="nav-group">
-                        <div class="nav-section-title">Management</div>
-                        <ul class="nav-links">
-                            <li><a href="#warranty"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></i><span
-                                        class="nav-label">Warranty Mgmt</span></a></li>
-                            <li><a href="#reports"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></i><span
-                                        class="nav-label">Reports</span></a></li>
-                        </ul>
-                    </div>
-                    <div class="nav-group">
-                        <div class="nav-section-title">Administration</div>
-                        <ul class="nav-links">
-                            <li><a href="#settings"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></i><span
-                                        class="nav-label">Settings</span></a></li>
-                        </ul>
-                    </div>
-                </nav>
+                    <div class="search-bar hdr-surface">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="global-search-input" placeholder="Search Assets, Software, Serials..."
+                        aria-label="Search assets">
+                    <span class="kbd-chip">Ctrl K</span>
+                    <div id="global-search-results" class="search-dropdown"></div>
+                </div>
 
-                <div class="sidebar-footer">
-                    <button type="button" class="user-profile" id="user-profile-menu"
-                        onclick="openProfileModal(); return false;" data-tip="My Profile">
-                        <span class="avatar">
-                            <span id="user-initial"></span>
-                            <img id="user-avatar" src="" alt="" hidden>
-                        </span>
-                        <span class="user-meta">
-                            <span id="user-name">Loading...</span>
-                            <span id="user-role">...</span>
+                    <!-- Signed-in user: renderSignedInUser() fills the ids -->
+                    <button type="button" class="hdr-nav-user" id="hdr-user" onclick="openProfileModal()"
+                        title="My profile">
+                        <span class="user-avatar" id="hdr-user-initial" aria-hidden="true"></span>
+                        <span class="user-info">
+                            <span class="name" id="user-name">Loading...</span>
+                            <span class="role" id="user-role">...</span>
                         </span>
                     </button>
-                    <button type="button" class="logout-btn" onclick="confirmLogout()" title="Logout"
-                        aria-label="Logout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+                    <button type="button" class="hdr-nav-logout" onclick="confirmLogout()" title="Log out">
+                        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Log out</span>
+                    </button>
                 </div>
-            </aside>
-            <div class="drawer-backdrop" aria-hidden="true"></div>
 
-            <!-- ====== MAIN ====== -->
-            <main class="main-content">
                 <div class="content-area">
 
                     <!-- Dashboard Content -->
@@ -1440,7 +1416,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=57"></script>
+    <script src="main.js?v=58"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">

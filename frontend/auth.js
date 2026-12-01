@@ -341,13 +341,23 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         }
     }
 
+    // The page picked on the home page (home.js) opens after sign-in; default Dashboard
+    function dashboardUrl() {
+        let hash = '';
+        try {
+            hash = sessionStorage.getItem('vpel.afterLogin') || '';
+            sessionStorage.removeItem('vpel.afterLogin');
+        } catch (e) { /* storage blocked */ }
+        return ['#index', '#assets', '#warranty', '#reports', '#settings'].includes(hash) ? 'index.html' + hash : 'index.html';
+    }
+
     // --- Step 3: success, then the dashboard ---
     function enterDashboard(user, fromPanel) {
         setStep('success');
         $('success-name').textContent = user.username;
         setSubtitle('Signed in successfully');
         swapPanel(fromPanel || $('login-form'), $('step-success'));
-        setTimeout(() => window.location.replace('index.html'), 1600);
+        setTimeout(() => window.location.replace(dashboardUrl()), 1600);
     }
 
     // A saved token only skips the login if the server still accepts it
@@ -359,7 +369,7 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
             if (res.ok) {
                 const data = await res.json();
                 localStorage.setItem('user', JSON.stringify(data.user));
-                window.location.replace('index.html');
+                window.location.replace(dashboardUrl());
             } else if (res.status === 401 || res.status === 403) {
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
