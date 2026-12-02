@@ -1988,18 +1988,18 @@ function holdTableWhileLoading(tbody) {
 // goes back); on All / VPEL it is the warranty. Same dates and filters, only the words change.
 const WARRANTY_WORDS = {
     all: {
-        title: 'Warranty & AMC Management', tracker: 'Warranty & Out Date Tracker · VPEL + Rental', col: 'Warranty End / Out Date',
-        expiring: 'Expiring / Going Out in 30 Days', expired: 'Expired / Out Date Passed', valid: 'Active Warranty / Rental',
+        title: 'Warranty & AMC management', tracker: 'Warranty & out date tracker · VPEL + rental', col: 'Warranty End / Out Date',
+        expiring: 'Expiring / going out in 30 days', expired: 'Expired / out date passed', valid: 'Active warranty / rental',
         btnExpiring: 'Expiring / Out Soon', btnExpired: 'Expired / Out Passed', btnValid: 'Active'
     },
     warranty: {
-        title: 'Warranty & AMC Management', tracker: 'Asset Warranty Tracker · VPEL assets', col: 'Warranty End Date',
-        expiring: 'Expiring in 30 Days', expired: 'Warranty Expired', valid: 'Under Active Warranty',
+        title: 'Warranty & AMC management', tracker: 'Asset warranty tracker · VPEL assets', col: 'Warranty End Date',
+        expiring: 'Expiring in 30 days', expired: 'Warranty expired', valid: 'Under active warranty',
         btnExpiring: 'Expiring Soon', btnExpired: 'Expired', btnValid: 'Active'
     },
     rental: {
-        title: 'Rental Out Date Tracker', tracker: 'Rental Out Dates', col: 'Out Date',
-        expiring: 'Going Out in 30 Days', expired: 'Out Date Passed', valid: 'Active Rentals',
+        title: 'Rental out date tracker', tracker: 'Rental out dates', col: 'Out Date',
+        expiring: 'Going out in 30 days', expired: 'Out date passed', valid: 'Active rentals',
         btnExpiring: 'Out Soon', btnExpired: 'Out Date Passed', btnValid: 'Active'
     }
 };

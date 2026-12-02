@@ -155,13 +155,36 @@
             play();
         }
 
-        /* ---- 3 steps: click to switch ---- */
-        const steps = [...root.querySelectorAll('#hsSteps li')];
-        const setStep = (k) => {
-            steps.forEach((li) => li.classList.toggle('active', li.dataset.step === String(k)));
-            root.querySelectorAll('.hs-sv').forEach((v) => v.classList.toggle('active', v.dataset.sv === String(k)));
+        /* ---- 3 steps: click, tap, Enter/Space or arrow keys to switch ---- */
+        const steps = [...root.querySelectorAll('#hsSteps > li')];
+        const setStep = (k, focus) => {
+            const key = String(k);
+            steps.forEach((li) => {
+                const on = li.dataset.step === key;
+                li.classList.toggle('active', on);
+                li.setAttribute('aria-selected', on ? 'true' : 'false');
+                li.tabIndex = on ? 0 : -1;
+                if (on && focus) li.focus();
+            });
+            root.querySelectorAll('.hs-sv').forEach((v) => {
+                const on = v.dataset.sv === key;
+                v.classList.toggle('active', on);
+                v.setAttribute('aria-hidden', on ? 'false' : 'true');
+            });
         };
-        steps.forEach((li) => li.addEventListener('click', () => setStep(li.dataset.step)));
+        steps.forEach((li, i) => {
+            li.addEventListener('click', () => setStep(li.dataset.step));
+            li.addEventListener('keydown', (e) => {
+                let n = null;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowRight') n = (i + 1) % steps.length;
+                else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') n = (i - 1 + steps.length) % steps.length;
+                else if (e.key === 'Home') n = 0;
+                else if (e.key === 'End') n = steps.length - 1;
+                else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStep(li.dataset.step); return; }
+                if (n !== null) { e.preventDefault(); setStep(steps[n].dataset.step, true); }
+            });
+        });
+        if (steps.length) setStep(0);
 
         /* ---- team tabs ---- */
         const tabs = document.getElementById('hsTeamTabs');

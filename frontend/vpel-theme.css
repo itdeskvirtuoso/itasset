@@ -382,14 +382,17 @@ a { color: var(--vm-700); }
         #ffffff;
 }
 
-/* page title row: maroon uppercase title, note on the right */
+/* page title row: maroon Cambria title in sentence case, note on the right */
 .dashboard-header { margin-bottom: 16px; }
 .dashboard-header h1 {
-    font-size: 15px;
+    font-family: Cambria, Caladea, Georgia, 'Times New Roman', serif;
+    font-size: 17px;
     font-weight: 700;
-    letter-spacing: .01em;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--vm-900);
 }
+.dashboard-header h1 .page-header-tag { font-family: var(--font); }
 .dashboard-header h1 > i { font-size: 13px; color: var(--vm-800); }
 .page-header-tag { color: var(--vm-800); background: var(--vm-tint); border: 1px solid #f0dde1; }
 .page-subtitle { font-size: 11.5px; color: #8a6a70; }
@@ -650,3 +653,22 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--vm-700); }
     .hdr-nav-logout span { display: none; }
     .hdr-nav-logout { margin-left: 4px; }
 }
+
+/* ============================================================
+   HEADINGS — Cambria, sentence case (text is written that way in
+   the HTML/JS, so no CSS case transform is applied here)
+   ============================================================ */
+.dashboard-header h1,
+.card-panel-header h3,
+.kpi-card .kpi-label,
+.kpi-label {
+    font-family: Cambria, Caladea, Georgia, 'Times New Roman', serif;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.kpi-card .kpi-label { font-size: 16px; font-weight: 700; }
+.card-panel-header h3,
+.chart-card .card-panel-header h3 { font-weight: 700; letter-spacing: 0; }
+/* small badges inside headings keep the normal UI font */
+.card-panel-header h3 .owner-tag,
+.dashboard-header h1 .page-header-tag { font-family: var(--font); letter-spacing: .04em; }

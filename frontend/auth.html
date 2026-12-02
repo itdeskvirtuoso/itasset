@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="auth.css?v=24">
     <!-- IO COUNT look: split-screen sign-in (vl-*) and the home page (hs-*) -->
     <link rel="stylesheet" href="login.css?v=3">
-    <link rel="stylesheet" href="home.css?v=3">
+    <link rel="stylesheet" href="home.css?v=6">
     <!-- Confetti Animation -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 </head>
@@ -82,7 +82,7 @@
                     <button type="button" class="hs-link hs-dd-btn" aria-expanded="false">Resources <i class="fa-solid fa-chevron-down"></i></button>
                     <div class="hs-menu hs-menu-sm">
                         <div class="hs-menu-grid hs-menu-1">
-                            <button type="button" data-hs-go="hs-steps"><i class="fa-solid fa-route"></i><b>How it works</b><small>Purchase to report in 3 steps</small></button>
+                            <button type="button" data-hs-go="hs-steps"><i class="fa-solid fa-route"></i><b>How it works</b><small>Registration to reporting in 3 steps</small></button>
                             <button type="button" data-hs-go="hs-faq"><i class="fa-solid fa-circle-question"></i><b>FAQ</b><small>Common questions answered</small></button>
                             <button type="button" data-hs-go="hs-foot"><i class="fa-solid fa-address-card"></i><b>Contact</b><small>VIRTUOSO, Kharadi, Pune</small></button>
                         </div>
@@ -100,14 +100,7 @@
 
             <div class="hs-hero-in">
                 <span class="hs-eyebrow">IT ASSETS &middot; by VIRTUOSO</span>
-                <h1 class="hs-title"><span>Every asset tracked.</span><span>Every asset <em>secured.</em></span></h1>
-                <p class="hs-lead">One register for <b class="hs-rot">laptops, desktops, software &amp; networking</b></p>
-                <div class="hs-quick">
-                    <button type="button" data-hs-enter="#assets">+ Add New Asset</button>
-                    <button type="button" data-hs-enter="#index">Dashboard</button>
-                    <button type="button" data-hs-enter="#warranty">Warranty Mgmt</button>
-                    <button type="button" data-hs-enter="#reports">Reports &amp; Exports</button>
-                </div>
+                <h1 class="hs-title"><span>Accurate records.</span><span>Accountable <em>assets.</em></span></h1>
             </div>
 
             <!-- 3D carousel: the centre screen is the one whose tab is lit; the screens
@@ -213,12 +206,6 @@
             </div>
         </section>
 
-        <!-- ---------- device and scope chips ---------- -->
-        <div class="hs-marquee">
-            <div class="hs-track">
-                <span>Laptop</span><span>Desktop</span><span>Server</span><span>Printer</span><span>Monitor</span><span>Software</span><span>Networking Device</span><span>VPEL</span><span>Rental</span><span>In Stock</span><span>In Use</span><span>Under Repair</span><span>Warranty &amp; AMC</span><span>Excel</span><span>PDF</span>
-            </div>
-        </div>
 
         <!-- ---------- bento features ---------- -->
         <section class="hs-sec" id="hs-features">
@@ -238,7 +225,7 @@
                     <i class="fa-solid fa-building hs-b-ic"></i><h3>VPEL &amp; Rental</h3><p>One switch scopes every page; Rental assets carry their Rental Charges (&#8377;).</p>
                 </article>
                 <article class="hs-b hs-b-photo"><div class="hs-slides hs-slides-1"><i style="background-image:url('img/Slider-2.jpg')"></i></div>
-                    <h3>Managed in Pune</h3>
+                    <h3 class="hs-b-photo-txt">Asset distribution across all branch offices is tracked and managed in Central Inventory.</h3>
                 </article>
                 <article class="hs-b hs-b-wide hs-b-rose">
                     <div><h3>Reports on demand</h3><p>Live asset inventory with Day, Month and Year filters &mdash; export it to Excel or PDF, or add assets from Excel.</p></div>
@@ -252,25 +239,59 @@
             <div class="hs-band-img hs-slides"><i style="background-image:url('img/Best-Tech-Park-Pune.jpg')"></i><i style="background-image:url('img/Best-IT-Park-Pune.jpg')"></i><i style="background-image:url('img/Slider-2.jpg')"></i></div>
             <div class="hs-band-txt">
                 <span class="hs-kicker hs-kicker-l">VIRTUOSO &middot; AP4 Tech Park, Kharadi</span>
-                <h2>Every asset tracked &amp; <em>secured.</em></h2>
+                <h2>Track with precision. Manage with <em>confidence.</em></h2>
             </div>
         </section>
 
-        <!-- ---------- 3 steps ---------- -->
+        <!-- ---------- 3 steps: click, tap or use the arrow keys to switch ---------- -->
         <section class="hs-sec hs-steps" id="hs-steps">
             <div class="hs-steps-l">
                 <span class="hs-kicker hs-kicker-l">How it works</span>
-                <h2>Purchase to report in <em>3 steps.</em></h2>
-                <ol id="hsSteps">
-                    <li class="active" data-step="0"><b>Add the asset</b><span>Asset tag, serial number, device type, make &amp; model, configuration and ownership.</span></li>
-                    <li data-step="1"><b>Assign &amp; track</b><span>Employee name &amp; ID, manager, status and warranty end date.</span></li>
-                    <li data-step="2"><b>Report &amp; audit</b><span>Warranty tracker, Excel / PDF reports, login and work history.</span></li>
+                <h2>From registration to reporting in <em>three steps.</em></h2>
+                <p class="hs-steps-intro">A structured workflow that keeps every asset record complete, current and ready for audit.</p>
+                <ol id="hsSteps" role="tablist" aria-label="How it works">
+                    <li class="active" data-step="0" role="tab" tabindex="0" aria-selected="true" aria-controls="hsSv0"><b>Register the asset</b><span>Record the asset tag, serial number, device type, make and model, hardware configuration and ownership in Asset Master.</span></li>
+                    <li data-step="1" role="tab" tabindex="-1" aria-selected="false" aria-controls="hsSv1"><b>Assign the asset</b><span>Allocate the asset to an employee, update its status and record the warranty end date or rental out date.</span></li>
+                    <li data-step="2" role="tab" tabindex="-1" aria-selected="false" aria-controls="hsSv2"><b>Report and audit</b><span>Generate the live asset inventory, export it to Excel or PDF, and review the work and login history.</span></li>
                 </ol>
             </div>
             <div class="hs-step-card">
-                <div class="hs-sv active" data-sv="0"><span>Step 1</span><h3>Add New Asset</h3><p>Asset Tag &middot; Serial Number &middot; Device Type &middot; Make &amp; Model</p><button type="button" class="hs-btn" data-hs-enter="#assets">Add an asset</button></div>
-                <div class="hs-sv" data-sv="1"><span>Step 2</span><h3>Purchase &amp; Warranty</h3><p>Ownership &middot; Employee &middot; Status &middot; Warranty End Date</p><button type="button" class="hs-btn" data-hs-enter="#warranty">Open warranty</button></div>
-                <div class="hs-sv" data-sv="2"><span>Step 3</span><h3>Reports &amp; Exports</h3><p>Live Inventory &middot; Excel &middot; PDF &middot; Work History</p><button type="button" class="hs-btn" data-hs-enter="#reports">Open reports</button></div>
+                <div class="hs-sv active" data-sv="0" id="hsSv0" role="tabpanel">
+                    <span>Step 1 of 3</span>
+                    <h3>Register the asset</h3>
+                    <p>Every asset is entered once, with complete details, in Asset Master.</p>
+                    <ul class="hs-sv-list">
+                        <li>Asset tag and serial number</li>
+                        <li>Device type, make and model</li>
+                        <li>Configuration: processor, RAM, storage, OS and MAC address</li>
+                        <li>Ownership: VPEL or Rental</li>
+                    </ul>
+                    <button type="button" class="hs-btn" data-hs-enter="#assets">Go to Asset Master</button>
+                </div>
+                <div class="hs-sv" data-sv="1" id="hsSv1" role="tabpanel">
+                    <span>Step 2 of 3</span>
+                    <h3>Assign the asset</h3>
+                    <p>Each asset is assigned to its user, and its warranty is tracked automatically.</p>
+                    <ul class="hs-sv-list">
+                        <li>Employee name and employee ID</li>
+                        <li>Reporting manager</li>
+                        <li>Status: In Use, In Stock or Under Repair</li>
+                        <li>Warranty end date or rental out date</li>
+                    </ul>
+                    <button type="button" class="hs-btn" data-hs-enter="#warranty">Open Warranty Mgmt</button>
+                </div>
+                <div class="hs-sv" data-sv="2" id="hsSv2" role="tabpanel">
+                    <span>Step 3 of 3</span>
+                    <h3>Report and audit</h3>
+                    <p>Accurate, current reports are available whenever they are required.</p>
+                    <ul class="hs-sv-list">
+                        <li>Live asset inventory with day, month and year filters</li>
+                        <li>Export to Excel or PDF</li>
+                        <li>Work history of every addition, edit and deletion</li>
+                        <li>Login history and sign-in records</li>
+                    </ul>
+                    <button type="button" class="hs-btn" data-hs-enter="#reports">Open Reports</button>
+                </div>
             </div>
         </section>
 
@@ -361,14 +382,14 @@
             <section class="vl-brand" aria-hidden="true">
                 <div class="vl-glow"></div>
                 <span class="vl-eyebrow">VIRTUOSO PROJECTS &amp; ENGINEERS</span>
-                <h1 class="vl-title">Every asset<br>tracked &amp; <em>secured.</em></h1>
+                <h1 class="vl-title">Accurate records.<br>Accountable <em>assets.</em></h1>
                 <p class="vl-sub">IT Asset Management &mdash; laptops, desktops, software and networking, VPEL and Rental, in one secure workspace.</p>
                 <div class="vl-video vl-photo">
                     <div class="hs-slides"><i style="background-image:url('img/Best-IT-Park-Pune.jpg')"></i><i style="background-image:url('img/Best-Tech-Park-Pune.jpg')"></i><i style="background-image:url('img/Slider-2.jpg')"></i></div>
                     <div class="vl-photo-txt">
                         <span>VIRTUOSO PROJECTS &amp; ENGINEERS</span>
                         <strong>IT ASSETS</strong>
-                        <p>Every asset tracked &amp; secured &mdash; one register.</p>
+                        <p>Accurate records, accountable assets &mdash; one register.</p>
                     </div>
                 </div>
                 <div class="vl-foot">Engineering &middot; Control &middot; Automation &middot; Innovation</div>
@@ -507,7 +528,7 @@
         </form>
     </div>
 
-    <script src="home.js?v=3"></script>
+    <script src="home.js?v=6"></script>
     <script src="auth.js?v=26"></script>
 </body>
 

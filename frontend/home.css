@@ -207,20 +207,28 @@
   border-radius: 28px; background: radial-gradient(90% 120% at 90% 50%, #4a1230, var(--hs-ink) 65%); }
 .hs-steps h2 { color: #fff; }
 .hs-steps ol { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 12px; counter-reset: s; }
-.hs-steps li { position: relative; overflow: hidden; counter-increment: s; cursor: pointer; padding: 16px 18px 16px 60px; border-radius: 16px;
+.hs-steps ol > li { position: relative; overflow: hidden; counter-increment: s; cursor: pointer; padding: 16px 18px 16px 60px; border-radius: 16px;
   background: rgba(255,255,255,.07); color: rgba(255,255,255,.75); transition: background .3s, color .3s; }
-.hs-steps li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+.hs-steps ol > li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   background: rgba(255,255,255,.12); font-weight: 800; font-size: 13px; }
-.hs-steps li b { display: block; font-size: 16px; color: inherit; }
-.hs-steps li span { display: block; font-size: 13.5px; margin-top: 3px; line-height: 1.5; opacity: .85; }
-.hs-steps li.active { background: #fff; color: #14070b; }
-.hs-steps li.active::before { background: var(--hs-maroon); color: #fff; }
-.hs-step-card { position: relative; min-height: 260px; border-radius: 22px; background: #fff; padding: 32px; box-shadow: 0 0 0 6px rgba(232,160,171,.18), 0 0 70px rgba(163,24,74,.55); }
-.hs-sv { position: absolute; inset: 32px; opacity: 0; transition: opacity .3s; pointer-events: none; }
-.hs-sv.active { opacity: 1; pointer-events: auto; }
+.hs-steps ol > li b { display: block; font-size: 16px; color: inherit; }
+.hs-steps ol > li span { display: block; font-size: 13.5px; margin-top: 3px; line-height: 1.5; opacity: .85; }
+.hs-steps ol > li.active { background: #fff; color: #14070b; }
+.hs-steps ol > li.active::before { background: var(--hs-maroon); color: #fff; }
+.hs-step-card { position: relative; display: grid; border-radius: 22px; background: #fff; padding: 32px; box-shadow: 0 0 0 6px rgba(232,160,171,.18), 0 0 70px rgba(163,24,74,.55); }
+/* all three panels share one grid cell, so the card is as tall as the longest step */
+.hs-sv { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none; }
+.hs-sv.active { opacity: 1; visibility: visible; pointer-events: auto; }
 .hs-sv span { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--hs-maroon); }
 .hs-sv h3 { font-size: 28px; margin: 8px 0; color: #14070b; }
-.hs-sv p { color: #5d5560; margin: 0 0 24px; }
+.hs-sv p { color: #5d5560; margin: 0 0 16px; line-height: 1.55; }
+.hs-sv-list { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 9px; }
+.hs-sv-list li { position: relative; margin: 0; padding: 0 0 0 26px; background: none; border-radius: 0; cursor: default; font-size: 14.5px; line-height: 1.45; color: #2a1f24; }
+.hs-sv-list li::before { content: "\2713"; position: absolute; left: 0; top: 1px; width: 17px; height: 17px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 10px; font-weight: 800; background: var(--hs-maroon); color: #fff; }
+.hs-steps-intro { margin: 14px 0 0; max-width: 520px; font-size: 15.5px; line-height: 1.6; color: rgba(255,255,255,.72); }
+.hs-steps ol > li:focus-visible { outline: 2px solid var(--hs-rose); outline-offset: 2px; }
+.hs-b-photo .hs-b-photo-txt { font-size: 18px; line-height: 1.4; font-weight: 700; max-width: 34ch; }
 
 /* teams */
 .hs-tabs { display: flex; gap: 4px; width: max-content; margin: 0 auto 26px; padding: 6px; border-radius: 999px; background: #f6eef0; }
