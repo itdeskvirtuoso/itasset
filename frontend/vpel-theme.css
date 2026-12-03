@@ -469,7 +469,6 @@ a { color: var(--vm-700); }
     color: #7a6266;
 }
 .kpi-sub strong { color: var(--vm-800); }
-.dash-kpis .kpi-art.kpi-ill-wrap { width: 78px; height: 78px; align-self: flex-start; }
 
 /* charts */
 .chart-center strong,
@@ -672,3 +671,50 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--vm-700); }
 /* small badges inside headings keep the normal UI font */
 .card-panel-header h3 .owner-tag,
 .dashboard-header h1 .page-header-tag { font-family: var(--font); letter-spacing: .04em; }
+
+/* ============================================================
+   DASHBOARD CARD PHOTOS — real product pictures, background cut out.
+   Files are 3x the box size so they stay sharp on high-DPI screens.
+   ============================================================ */
+.dash-kpis .kpi-art.kpi-photo-wrap {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    flex: 0 0 auto;
+    align-self: center;
+    width: 112px;
+    height: 84px;
+    margin-right: -2px;
+    opacity: 1;
+    font-size: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.dash-kpis .kpi-photo {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 8px rgba(74, 10, 20, .14));
+    transition: transform .25s ease;
+}
+.dash-kpis .kpi-card:hover .kpi-art.kpi-photo-wrap,
+.dash-kpis .kpi-card:focus-visible .kpi-art.kpi-photo-wrap { opacity: 1; transform: none; }
+.dash-kpis .kpi-card:hover .kpi-photo,
+.dash-kpis .kpi-card:focus-visible .kpi-photo { transform: translateY(-2px) scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .dash-kpis .kpi-photo { transition: none; } }
+@media (max-width: 640px) { .dash-kpis .kpi-art.kpi-photo-wrap { width: 92px; height: 70px; } }
+
+/* Dashboard card labels: Calibri regular, near-black — matches the card photo captions */
+.dash-kpis .kpi-card .kpi-label {
+    font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
+    font-size: 19px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-transform: none;
+    color: #161616;
+}
