@@ -21,6 +21,8 @@
     function vhEnter(hash) {
         const st = document.getElementById('startScreen');
         if (st) st.hidden = true;
+        const v = document.getElementById('hsVideo');
+        if (v) v.pause();
         safeSet(AFTER_LOGIN_KEY, PAGES.includes(hash) ? hash : '');
         const thumb = document.getElementById('slide-thumb');
         const user = document.getElementById('login-username');
@@ -36,6 +38,9 @@
         if (!st) return;
         st.hidden = false;
         st.scrollTop = 0;
+        // resume the hero video unless the visitor paused it
+        const v = document.getElementById('hsVideo');
+        if (v && v.dataset.userPaused !== '1') { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
     }
 
     window.vhEnter = vhEnter;
@@ -166,6 +171,8 @@
                 li.tabIndex = on ? 0 : -1;
                 if (on && focus) li.focus();
             });
+            const ol = document.getElementById('hsSteps');
+            if (ol && steps.length > 1) ol.style.setProperty('--p', String(+key / (steps.length - 1)));
             root.querySelectorAll('.hs-sv').forEach((v) => {
                 const on = v.dataset.sv === key;
                 v.classList.toggle('active', on);
@@ -185,6 +192,73 @@
             });
         });
         if (steps.length) setStep(0);
+
+        /* ---- first screen: background video with pause / play ----
+           Not played with reduced motion or Data Saver; paused when scrolled
+           away or when the sign-in screen is shown. */
+        const video = document.getElementById('hsVideo');
+        const vbtn = document.getElementById('hsVideoToggle');
+        if (video) {
+            const saveData = !!(navigator.connection && navigator.connection.saveData);
+            const setBtn = (playing) => {
+                if (!vbtn) return;
+                vbtn.setAttribute('aria-pressed', playing ? 'false' : 'true');
+                vbtn.setAttribute('aria-label', playing ? 'Pause background video' : 'Play background video');
+                vbtn.innerHTML = playing ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
+            };
+            const tryPlay = () => {
+                if (video.dataset.userPaused === '1' || !visible()) return;
+                const p = video.play();
+                if (p && p.catch) p.catch(() => setBtn(false));
+            };
+            if (reduce || saveData) { video.removeAttribute('autoplay'); video.pause(); video.dataset.userPaused = '1'; }
+            setBtn(!video.paused);
+            video.addEventListener('play', () => setBtn(true));
+            video.addEventListener('pause', () => setBtn(false));
+            if (vbtn) vbtn.addEventListener('click', () => {
+                if (video.paused) { video.dataset.userPaused = ''; tryPlay(); } else { video.dataset.userPaused = '1'; video.pause(); }
+            });
+            if ('IntersectionObserver' in window) {
+                new IntersectionObserver((es) => es.forEach((en) => {
+                    if (en.isIntersecting) tryPlay(); else video.pause();
+                }), { root, threshold: 0.15 }).observe(video);
+            }
+        }
+
+        /* ---- centre product screen tilts with the pointer ---- */
+        if (flow && !reduce && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+            flow.addEventListener('mousemove', (e) => {
+                const b = flow.querySelector('.hs-slide[data-pos="0"] .hs-browser');
+                if (!b) return;
+                const r = b.getBoundingClientRect();
+                const x = (e.clientX - r.left) / r.width - 0.5;
+                const y = (e.clientY - r.top) / r.height - 0.5;
+                b.style.setProperty('--ry', (x * 8).toFixed(2) + 'deg');
+                b.style.setProperty('--rx', (-y * 6).toFixed(2) + 'deg');
+            });
+            flow.addEventListener('mouseleave', () => flow.querySelectorAll('.hs-browser').forEach((b) => {
+                b.style.removeProperty('--rx'); b.style.removeProperty('--ry');
+            }));
+        }
+
+        /* ---- sections fade up as they scroll into view ---- */
+        const revealSel = '.hs-sec-head, .hs-b, .hs-band-txt, .hs-steps-l, .hs-step-card, .hs-tc, .hs-dc, .hs-faq-wrap details, .hs-cta > *';
+        if (!reduce && 'IntersectionObserver' in window) {
+            const io = new IntersectionObserver((es) => es.forEach((en) => {
+                if (!en.isIntersecting) return;
+                const el = en.target;
+                el.classList.add('is-in');
+                io.unobserve(el);
+                // hand the element back to its own hover effects once it has arrived
+                setTimeout(() => { el.classList.remove('hs-reveal', 'is-in'); el.style.removeProperty('--d'); }, 1000);
+            }), { root, threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+            root.querySelectorAll(revealSel).forEach((el) => {
+                const sibs = [...el.parentElement.children].filter((c) => c.matches(revealSel));
+                el.style.setProperty('--d', (Math.min(sibs.indexOf(el), 5) * 0.07) + 's');
+                el.classList.add('hs-reveal');
+                io.observe(el);
+            });
+        }
 
         /* ---- team tabs ---- */
         const tabs = document.getElementById('hsTeamTabs');

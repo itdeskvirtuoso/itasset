@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="auth.css?v=24">
     <!-- IO COUNT look: split-screen sign-in (vl-*) and the home page (hs-*) -->
     <link rel="stylesheet" href="login.css?v=3">
-    <link rel="stylesheet" href="home.css?v=6">
+    <link rel="stylesheet" href="home.css?v=7">
     <!-- Confetti Animation -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 </head>
@@ -94,13 +94,38 @@
             </div>
         </header>
 
-        <!-- ---------- hero: screen cards over a dusk sky ---------- -->
-        <section class="hs-hero" id="hsHero">
+        <!-- ---------- first screen: full-screen video (img/hero.mp4) ---------- -->
+        <section class="hs-vhero" id="hsHero" aria-labelledby="hsHeroTitle">
+            <video class="hs-vhero-video" id="hsVideo" autoplay muted loop playsinline preload="metadata" poster="img/hero-poster.jpg" aria-hidden="true">
+                <source src="img/hero.mp4?v=1" type="video/mp4">
+            </video>
+            <div class="hs-vhero-shade" aria-hidden="true"></div>
+            <div class="hs-vhero-in">
+                <span class="hs-eyebrow">IT ASSETS &middot; by VIRTUOSO</span>
+                <h1 class="hs-title" id="hsHeroTitle"><span>Accurate records.</span><span>Accountable <em>assets.</em></span></h1>
+                <p class="hs-vhero-lead">One central register for every laptop, desktop, server, licence and network device across VPEL and Rental &mdash; from registration to audit.</p>
+                <div class="hs-vhero-cta">
+                    <button type="button" class="hs-btn hs-btn-light" data-hs-enter="">Sign In <i class="fa-solid fa-arrow-right"></i></button>
+                    <button type="button" class="hs-btn hs-btn-line" data-hs-go="hs-steps">See how it works</button>
+                </div>
+                <ul class="hs-vhero-facts">
+                    <li><b>7</b><span>asset categories</span></li>
+                    <li><b>30-day</b><span>warranty alerts</span></li>
+                    <li><b>Excel &middot; PDF</b><span>one-click exports</span></li>
+                </ul>
+            </div>
+            <button type="button" class="hs-vplay" id="hsVideoToggle" aria-label="Pause background video" aria-pressed="false"><i class="fa-solid fa-pause"></i></button>
+            <button type="button" class="hs-vscroll" data-hs-go="hs-showcase" aria-label="Scroll to the next section"><span></span></button>
+            <span class="hs-vhero-loc"><i class="fa-solid fa-location-dot"></i> AP4 Tech Park, Kharadi, Pune</span>
+        </section>
+
+        <!-- ---------- second block: product screens carousel over a dusk sky ---------- -->
+        <section class="hs-hero hs-showcase" id="hs-showcase" aria-labelledby="hsShowTitle">
             <div class="hs-sky" aria-hidden="true"><i></i><i></i><i></i></div>
 
             <div class="hs-hero-in">
-                <span class="hs-eyebrow">IT ASSETS &middot; by VIRTUOSO</span>
-                <h1 class="hs-title"><span>Accurate records.</span><span>Accountable <em>assets.</em></span></h1>
+                <span class="hs-eyebrow">Inside the system</span>
+                <h2 class="hs-title hs-title-2" id="hsShowTitle"><span>Five screens.</span><span>One <em>register.</em></span></h2>
             </div>
 
             <!-- 3D carousel: the centre screen is the one whose tab is lit; the screens
@@ -528,7 +553,7 @@
         </form>
     </div>
 
-    <script src="home.js?v=6"></script>
+    <script src="home.js?v=8"></script>
     <script src="auth.js?v=26"></script>
 </body>
 
