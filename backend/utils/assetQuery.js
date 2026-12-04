@@ -102,8 +102,9 @@ const DEVICE_TYPES = {
   'Networking Device': ['networking device', 'networking devices', 'network device', 'network devices',
     'networking', 'network', 'networking equipment', 'network equipment']
 };
-// Types that only VPEL owns: a Rental asset can never be one of these
-const VPEL_ONLY_TYPES = ['Networking Device'];
+// Types that only VPEL owns: a Rental asset can never be one of these.
+// Software licences are VPEL's own (never rented), same as networking devices.
+const VPEL_ONLY_TYPES = ['Software', 'Networking Device'];
 
 const ALIAS_TO_TYPE = new Map();
 Object.keys(DEVICE_TYPES).forEach((type) => DEVICE_TYPES[type].forEach((alias) => ALIAS_TO_TYPE.set(alias, type)));
@@ -126,11 +127,11 @@ function deviceTypeAliases(value) {
 const isRentalOwnership = (value) => /rent/i.test(String(value || ''));
 const isVpelOnlyType = (value) => VPEL_ONLY_TYPES.includes(canonicalDeviceType(value));
 
-// The one ownership rule on device types: networking devices are VPEL's, never Rental.
+// The one ownership rule on device types: software and networking devices are VPEL's, never Rental.
 // Returns the message to show, or null when the pair is fine.
 function ownershipTypeError(deviceType, ownership) {
   if (isRentalOwnership(ownership) && isVpelOnlyType(deviceType)) {
-    return `${canonicalDeviceType(deviceType)} cannot be a Rental asset - networking devices are VPEL only.`;
+    return `${canonicalDeviceType(deviceType)} cannot be a Rental asset - ${canonicalDeviceType(deviceType)} is VPEL only.`;
   }
   return null;
 }

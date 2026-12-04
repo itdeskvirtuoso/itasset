@@ -373,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (message) {
             body = '<div class="search-dropdown-empty">' + message + '</div>';
         } else if (!results.length) {
-            body = '<div class="search-dropdown-empty"><i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i>No assets or software match “' + esc(q) + '”.</div>';
+            body = '<div class="search-dropdown-empty"><i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i>No assets' + (window.currentOwnershipFilter === 'Rental' ? '' : ' or software') + ' match “' + esc(q) + '”.</div>';
         } else {
             body = '<div class="search-dropdown-list">' + results.map((a, i) => {
                 const makeModel = [a.make, a.model && a.model !== a.make ? a.model : ''].filter(Boolean).join(' ');
@@ -770,8 +770,9 @@ window.setGlobalOwnership = function (company, btnElement) {
         btnElement.classList.add('active');
     }
 
-    // Rental tab has no Networking card (VPEL only) - hide it right away, not after the reload
-    if (typeof syncNetworkingCard === 'function') syncNetworkingCard();
+    // Rental tab has no Software or Networking card (VPEL only) - hide them right away, not after the reload
+    if (typeof syncVpelOnlyCards === 'function') syncVpelOnlyCards();
+    if (typeof syncGlobalSearchPlaceholder === 'function') syncGlobalSearchPlaceholder();
 
     // Refresh active data
     if (typeof initDashboard === 'function') initDashboard();
@@ -972,19 +973,33 @@ function renderDashboardKpis(data) {
     dashText('kpi-monitors', fmtCount(monitors.count));
     dashText('kpi-printers', fmtCount(printers.count));
     dashText('kpi-networking', fmtCount(networking.count));
-    syncNetworkingCard();
+    syncVpelOnlyCards();
 
     renderOwnershipCounts(data.ownershipCounts);
     renderKpiBreakdown(kpis, data.ownershipCounts, types, { desktops, software, monitors, printers, networking });
 }
 
-// Networking devices are VPEL only, so the Rental tab has no Networking card
-function syncNetworkingCard() {
+// Software licences and networking devices are VPEL only, so the Rental tab has
+// no Software card and no Networking card (6 cards left: two rows of three)
+function syncVpelOnlyCards() {
     const isRental = window.currentOwnershipFilter === 'Rental';
-    const card = document.getElementById('kpi-networking-card');
-    if (card) card.hidden = isRental;
+    ['kpi-software-card', 'kpi-networking-card'].forEach((id) => {
+        const card = document.getElementById(id);
+        if (card) card.hidden = isRental;
+    });
     const grid = document.getElementById('kpi-grid');
-    if (grid) grid.classList.toggle('no-networking', isRental);
+    if (grid) {
+        grid.classList.toggle('rental-scope', isRental);
+        grid.classList.remove('no-networking'); // old class name, no longer used
+    }
+}
+
+// Header search: the Rental tab has no software, so it doesn't offer to search for it
+function syncGlobalSearchPlaceholder() {
+    const input = document.getElementById('global-search-input');
+    if (!input) return;
+    input.placeholder = window.currentOwnershipFilter === 'Rental'
+        ? 'Search Assets, Serials...' : 'Search Assets, Software, Serials...';
 }
 
 // Spells out what each card is counting, so a number is never just a number:
@@ -1035,9 +1050,9 @@ function renderKpiBreakdown(kpis, counts, types, deviceCounts) {
     dashHtml('kpi-in-stock-sub', splitLine(kpis.inStock, kpis.inStockRental));
 
     // Device-type cards
-    // Software licences are VPEL's own, so on the All tab the card just says "VPEL N".
-    // The Rental half only appears if a licence really is marked Rental, so the line
-    // can never disagree with the number printed above it.
+    // Software licences are VPEL's own (never Rental), so on the All tab the card just says
+    // "VPEL N". A Rental half only appears if an old record is still marked Rental, so the
+    // line can never disagree with the number printed above it.
     const softwareLine = (value, rental) => {
         const shown = Number(value) || 0;
         const rentalPart = Math.min(Math.max(Number(rental) || 0, 0), shown);
@@ -1546,8 +1561,9 @@ document.addEventListener('DOMContentLoaded', () => {
 const DEVICE_TYPE_LIST = ['Laptop', 'Desktop', 'Server', 'Printer', 'Monitor', 'Software', 'Networking Device'];
 // Only these get the Processor / RAM / Storage / OS section on the Add Asset form
 const DEVICE_TYPES_WITH_CONFIG = ['Laptop', 'Desktop', 'Server'];
-// Owned by VPEL only: never offered (or accepted) for a Rental asset. Same rule on the server.
-const VPEL_ONLY_DEVICE_TYPES = ['Networking Device'];
+// Owned by VPEL only: never offered (or accepted) for a Rental asset. Same rule on the server
+// (VPEL_ONLY_TYPES in backend/utils/assetQuery.js).
+const VPEL_ONLY_DEVICE_TYPES = ['Software', 'Networking Device'];
 // Other spellings that mean the same type (old imports, hand-typed Edit values) -
 // the same list as DEVICE_TYPES in backend/utils/assetQuery.js
 const DEVICE_TYPE_ALIASES = {
@@ -1563,7 +1579,14 @@ function isVpelOnlyDeviceType(value) {
     const key = normDeviceTypeName(value);
     return VPEL_ONLY_DEVICE_TYPES.some(t => (DEVICE_TYPE_ALIASES[t] || [t.toLowerCase()]).includes(key));
 }
-const VPEL_ONLY_MESSAGE = 'Networking Device is VPEL only — it cannot be a Rental asset.';
+// The VPEL-only type a value belongs to ("softwares" -> "Software"), or '' if none
+function vpelOnlyTypeName(value) {
+    const key = normDeviceTypeName(value);
+    return VPEL_ONLY_DEVICE_TYPES.find(t => (DEVICE_TYPE_ALIASES[t] || [t.toLowerCase()]).includes(key)) || '';
+}
+function vpelOnlyMessage(value) {
+    return (vpelOnlyTypeName(value) || 'This device type') + ' is VPEL only — it cannot be a Rental asset.';
+}
 
 // Add Asset: the Device Type list follows Ownership. Rental hides the VPEL-only types;
 // if one of them was picked, the form falls back to Laptop and says why.
@@ -1586,7 +1609,7 @@ function fillDeviceTypeControls() {
     } else {
         select.value = 'Laptop';
         if (isVpelOnlyDeviceType(current) && typeof showToast === 'function') {
-            showToast(VPEL_ONLY_MESSAGE + ' Device Type changed to Laptop.', 'warning');
+            showToast(vpelOnlyMessage(current) + ' Device Type changed to Laptop.', 'warning');
         }
         select.dispatchEvent(new Event('change'));
     }
@@ -1634,7 +1657,7 @@ function syncAddAssetRentalField() {
     if (endLabel) endLabel.textContent = isRental ? 'Out Date' : 'Warranty End Date';
     group.hidden = !isRental;
     if (!isRental && input) input.value = '';
-    fillDeviceTypeControls(); // Rental: no Networking Device in the list
+    fillDeviceTypeControls(); // Rental: no Software / Networking Device in the list
 }
 
 function presetAddAssetOwnership() {
@@ -1690,7 +1713,7 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
     };
 
     if (assetData.ownership === 'Rental' && isVpelOnlyDeviceType(assetData.deviceType)) {
-        showToast(VPEL_ONLY_MESSAGE, 'warning');
+        showToast(vpelOnlyMessage(assetData.deviceType), 'warning');
         return;
     }
 
@@ -3106,7 +3129,7 @@ const kpiIsRental = () => window.currentOwnershipFilter === 'Rental';
 function kpiDeviceOptions(facetTypes) {
     const counts = new Map();
     (facetTypes || []).forEach(t => counts.set(String(t.value || '').trim().toLowerCase(), Number(t.count) || 0));
-    // Rental tab: no Networking Device option (VPEL only)
+    // Rental tab: no Software / Networking Device option (VPEL only)
     return DEVICE_TYPE_LIST.filter(label => !kpiIsRental() || !VPEL_ONLY_DEVICE_TYPES.includes(label)).map(label => {
         const key = label.toLowerCase();
         return { value: key, label: label + ' (' + fmtListCount(counts.get(key) || 0) + ')' };
@@ -3134,8 +3157,9 @@ function kpiPermission(name) {
 // KPI pop-up: one page at a time from the server. The card's category, day/month/year,
 // device type and search all go to /assets as filters.
 window.openKpiModal = async function (category) {
-    if (category === 'Networking' && window.currentOwnershipFilter === 'Rental') {
-        showToast('Networking devices are VPEL only — switch to the All or VPEL tab to see them.', 'info');
+    if ((category === 'Networking' || category === 'Software') && window.currentOwnershipFilter === 'Rental') {
+        showToast((category === 'Software' ? 'Software licenses' : 'Networking devices')
+            + ' are VPEL only — switch to the All or VPEL tab to see them.', 'info');
         return;
     }
     const reopening = kpiState.category === category;
@@ -3642,7 +3666,7 @@ function syncEditRentalField() {
     // Rental assets: the end date is the Out Date (when it goes back), not a warranty
     const label = document.getElementById('edit-validDateLabel');
     if (ownership && label) label.textContent = ownership.value === 'Rental' ? 'Out Date' : 'Valid Date';
-    // Suggestions follow Ownership: no Networking Device for a Rental asset
+    // Suggestions follow Ownership: no Software / Networking Device for a Rental asset
     const list = document.getElementById('edit-deviceType-list');
     if (ownership && list) {
         const isRental = ownership.value === 'Rental';
@@ -3656,7 +3680,7 @@ document.addEventListener('DOMContentLoaded', () => {
         syncEditRentalField();
         const type = document.getElementById('edit-deviceType');
         if (ownership.value === 'Rental' && type && isVpelOnlyDeviceType(type.value)) {
-            showToast(VPEL_ONLY_MESSAGE + ' Keep Ownership as VPEL or change the Device Type.', 'warning');
+            showToast(vpelOnlyMessage(type.value) + ' Keep Ownership as VPEL or change the Device Type.', 'warning');
         }
     });
     const input = document.getElementById('edit-rentalCharges');
@@ -3693,7 +3717,7 @@ window.submitEditForm = async function (e) {
         return;
     }
     if (updatedData.ownership === 'Rental' && isVpelOnlyDeviceType(updatedData.deviceType)) {
-        showToast(VPEL_ONLY_MESSAGE + ' Keep Ownership as VPEL or change the Device Type.', 'warning');
+        showToast(vpelOnlyMessage(updatedData.deviceType) + ' Keep Ownership as VPEL or change the Device Type.', 'warning');
         return;
     }
     // Rental Charges: kept only for a Rental asset (the server clears it for VPEL)
@@ -3794,7 +3818,7 @@ window.importExcelFile = async function (input) {
             }
             sheetsHtml += '</div>';
         }
-        // Rows the server refused (e.g. a Networking Device marked Rental) - say why
+        // Rows the server refused (e.g. Software or a Networking Device marked Rental) - say why
         if (Array.isArray(result.errors) && result.errors.length) {
             sheetsHtml += '<div class="res-scroll"><p class="res-scroll-title">Not imported:</p>' +
                 result.errors.map(msg => '<div class="res-scroll-item"><div class="res-scroll-item-error">' + escapeHtml(msg) + '</div></div>').join('') +

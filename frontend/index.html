@@ -22,7 +22,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Design system -->
     <link rel="stylesheet" href="styles.css?v=39">
-    <link rel="stylesheet" href="components.css?v=62">
+    <link rel="stylesheet" href="components.css?v=63">
     <!-- IO COUNT look: white + VIRTUOSO maroon, menu bar under the header -->
     <link rel="stylesheet" href="vpel-theme.css?v=6">
 </head>
@@ -202,12 +202,13 @@
                                         <img class="kpi-photo" src="img/kpi/kpi-desktops.png?v=1" alt="" width="289" height="194" decoding="async">
                                     </div>
                                 </div>
-                                <div class="kpi-card" role="button" tabindex="0"
+                                <!-- VPEL only: hidden on the Rental tab (software licences are never rented) -->
+                                <div class="kpi-card" id="kpi-software-card" role="button" tabindex="0"
                                     onclick="openKpiModal('Software')">
                                     <div class="kpi-info">
                                         <p class="kpi-label">Software licenses</p>
                                         <h3 class="kpi-value" id="kpi-software">--</h3>
-                                        <p class="kpi-sub" id="kpi-software-sub" title="Assets whose device type is "Software"">—</p>
+                                        <p class="kpi-sub" id="kpi-software-sub" title="Assets whose device type is &quot;Software&quot; — VPEL only">—</p>
                                     </div>
                                     <div class="kpi-art kpi-photo-wrap" aria-hidden="true">
                                         <img class="kpi-photo" src="img/kpi/kpi-software.png?v=1" alt="" width="210" height="251" decoding="async">
@@ -436,7 +437,7 @@
                                                         <option value="Software">Software</option>
                                                         <option value="Networking Device">Networking Device</option>
                                                     </select>
-                                                    <small class="field-hint" id="deviceTypeRentalHint" hidden>Networking Device is VPEL only — not available for Rental</small>
+                                                    <small class="field-hint" id="deviceTypeRentalHint" hidden>Software and Networking Device are VPEL only — not available for Rental</small>
                                                 </div>
                                                 <div class="form-group" id="softwareCategoryGroup" style="display:none;">
                                                     <label>Software Category</label>
@@ -1140,7 +1141,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=60"></script>
+    <script src="main.js?v=61"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">

@@ -1,4 +1,4 @@
-// Device type names + the "Networking Device is VPEL only" rule - no database or npm packages needed.
+// Device type names + the "Software / Networking Device are VPEL only" rule - no database or npm packages needed.
 //   node test/deviceTypes.test.js
 'use strict';
 const assert = require('assert');
@@ -26,6 +26,16 @@ assert.ok(/VPEL only/.test(Q.ownershipTypeError('Networking Device', 'Rental')))
 assert.ok(Q.ownershipTypeError('network devices', 'rental')); checks++;
 assert.ok(Q.ownershipTypeError(' NETWORK ', 'Rental Agreement')); checks++;
 eq(Q.ownershipTypeError('', 'Rental'), null);
+
+// Software licences are VPEL only too (never on the Rental tab)
+eq(Q.ownershipTypeError('Software', 'VPEL'), null);
+eq(Q.ownershipTypeError('software', undefined), null);
+assert.ok(/Software is VPEL only/.test(Q.ownershipTypeError('Software', 'Rental'))); checks++;
+assert.ok(Q.ownershipTypeError(' softwares ', 'rental')); checks++;
+assert.ok(Q.ownershipTypeError('SOFTWARE', 'Rental Agreement')); checks++;
+eq(Q.VPEL_ONLY_TYPES.slice().sort(), ['Networking Device', 'Software']);
+// Every other type can still be rented
+['Laptop', 'Desktop', 'Server', 'Printer', 'Monitor', 'UPS'].forEach((t) => eq(Q.ownershipTypeError(t, 'Rental'), null, t));
 
 // The two new dashboard cards and the device filter catch every spelling
 const re = (clause) => clause.deviceType;

@@ -150,17 +150,17 @@
 .kpi-card.tone-sky { --tone: #0284c7; --tone-bg: rgba(2, 132, 199, .10); --tone-wash: rgba(2, 132, 199, .07); --tone-line: rgba(2, 132, 199, .35); }
 .kpi-card.tone-indigo { --tone: #4f46e5; --tone-bg: rgba(79, 70, 229, .10); --tone-wash: rgba(79, 70, 229, .07); --tone-line: rgba(79, 70, 229, .35); }
 
-/* Dashboard: 8 cards = two rows of four. On the Rental tab the Networking card is hidden
-   (networking devices are VPEL only) and the Total card widens, so both rows stay full. */
+/* Dashboard: 8 cards = two rows of four. On the Rental tab the Software and Networking
+   cards are hidden (both are VPEL only), so the 6 cards left sit in two full rows of three. */
 .kpi-grid.dash-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .kpi-grid.dash-kpis .kpi-card[hidden] {
     display: none;
 }
-@media (min-width: 641px) {
-    .kpi-grid.dash-kpis.no-networking #kpi-total-card {
-        grid-column: span 2;
+@media (min-width: 1201px) {
+    .kpi-grid.dash-kpis.rental-scope {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 @media (max-width: 1200px) {

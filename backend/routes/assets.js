@@ -71,7 +71,7 @@ function badRequest(message) {
   return err;
 }
 
-// Networking devices are VPEL only. `current` is the saved asset (for an edit that changes
+// Software and networking devices are VPEL only. `current` is the saved asset (for an edit that changes
 // just one of the two fields); a new asset with no ownership sent is VPEL (schema default).
 function checkOwnershipType(data, current = {}) {
   const has = (k) => Object.prototype.hasOwnProperty.call(data, k);
@@ -316,7 +316,7 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     }
     const allAssets = [];
     const sheetResults = {};
-    let rentalNetworkingRejected = 0; // Networking Device rows marked Rental: not imported (VPEL only)
+    let rentalVpelOnlyRejected = 0; // Software / Networking Device rows marked Rental: not imported (VPEL only)
     const importStamp = Date.now().toString(36).toUpperCase();
     let autoTagSeq = 0;
 
@@ -410,10 +410,10 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
           sheetSkippedReasons.push('Missing deviceType');
           continue;
         }
-        // Networking devices are VPEL only: a row marked Rental is reported, not imported
+        // Software and networking devices are VPEL only: a row marked Rental is reported, not imported
         if (ownershipTypeError(asset.deviceType, asset.ownership)) {
-          sheetSkippedReasons.push('Networking Device marked Rental (networking devices are VPEL only)');
-          rentalNetworkingRejected++;
+          sheetSkippedReasons.push(`${canonicalDeviceType(asset.deviceType)} marked Rental (VPEL only)`);
+          rentalVpelOnlyRejected++;
           continue;
         }
         allAssets.push(asset);
@@ -422,13 +422,13 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
       sheetResults[sheetName] = { status: 'parsed', rows: sheetCount, skippedReasons: [...new Set(sheetSkippedReasons)].slice(0, 3) };
     }
 
-    const rentalNetworkingNote = rentalNetworkingRejected
-      ? `${rentalNetworkingRejected} Networking Device row(s) marked Rental were not imported - networking devices are VPEL only. Change their Ownership to VPEL and import again.`
+    const rentalVpelOnlyNote = rentalVpelOnlyRejected
+      ? `${rentalVpelOnlyRejected} Software / Networking Device row(s) marked Rental were not imported - software and networking devices are VPEL only. Change their Ownership to VPEL and import again.`
       : '';
     if (allAssets.length === 0) {
       return res.status(400).json({
-        message: rentalNetworkingNote ? `No valid asset data found in the file. ${rentalNetworkingNote}` : 'No valid asset data found in the file',
-        sheetResults, failed: rentalNetworkingRejected
+        message: rentalVpelOnlyNote ? `No valid asset data found in the file. ${rentalVpelOnlyNote}` : 'No valid asset data found in the file',
+        sheetResults, failed: rentalVpelOnlyRejected
       });
     }
 
@@ -437,8 +437,8 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     const IMPORT_BATCH = 1000;
     let imported = 0;
     let skipped = 0;
-    let failed = rentalNetworkingRejected;
-    const errors = rentalNetworkingNote ? [rentalNetworkingNote] : [];
+    let failed = rentalVpelOnlyRejected;
+    const errors = rentalVpelOnlyNote ? [rentalVpelOnlyNote] : [];
 
     for (let start = 0; start < allAssets.length; start += IMPORT_BATCH) {
       const batch = allAssets.slice(start, start + IMPORT_BATCH);
@@ -484,7 +484,7 @@ router.post('/import', checkPermission('assets.html'), receiveImportFile, async 
     let rentalUpdated = 0;
     const pricedOps = [...priced.entries()].map(([tag, price]) => ({
       updateOne: {
-        // A networking device already in the register stays VPEL, even if a Rental row reuses its tag
+        // Software / a networking device already in the register stays VPEL, even if a Rental row reuses its tag
         filter: { assetTagNumber: tag, deviceType: { $not: VPEL_ONLY_TYPE_RE } },
         update: { $set: { rentalCharges: price, ownership: 'Rental' } }
       }
@@ -891,7 +891,7 @@ router.put('/:id', checkPermission('edit_asset'), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid asset id.' });
     const data = assetBody(req.body);
-    // Networking devices stay VPEL: check the pair as it will be after this edit
+    // Software and networking devices stay VPEL: check the pair as it will be after this edit
     if (Object.prototype.hasOwnProperty.call(data, 'deviceType') || Object.prototype.hasOwnProperty.call(data, 'ownership')) {
       const current = await Asset.findById(req.params.id).select('deviceType ownership').lean();
       if (!current) return res.status(404).json({ message: 'Asset not found' });
