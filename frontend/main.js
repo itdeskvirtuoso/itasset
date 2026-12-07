@@ -4936,7 +4936,8 @@ function saveBlob(blob, filename) {
 async function downloadExcelBranded(filename, sheetName, columns, rows, meta) {
     const EJ = window.ExcelJS;
     const n = columns.length;
-    const HEAD = 6; // header row number (rows 1-5 are the title band)
+    const HEAD = 4; // rows 1-3: logo + title, company, info line; row 4: the column header
+    const headers = columns.map(col => String(col.header));
     const wb = new EJ.Workbook();
     wb.creator = 'VIRTUOSO IT Asset Management';
     wb.created = new Date();
@@ -4947,106 +4948,99 @@ async function downloadExcelBranded(filename, sheetName, columns, rows, meta) {
             margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.25, footer: 0.3 },
             printTitlesRow: HEAD + ':' + HEAD
         },
-        headerFooter: {
-            oddFooter: '&L&8' + BRAND.company + '&C&8' + meta.title + '&R&8Page &P of &N'
-        }
+        headerFooter: { oddFooter: '&L&8' + BRAND.company + '&C&8' + meta.title + '&R&8Page &P of &N' }
     });
 
-    // Column widths from the data (first 400 rows), like the old export
-    ws.columns = columns.map((col, i) => {
-        let chars = col.header.length + 4;
-        rows.slice(0, 400).forEach(r => { chars = Math.max(chars, exportText(r[i]).length); });
-        return { width: Math.min(46, Math.max(12, chars + 2)) };
-    });
+    // ---- rows 1-3: title band (added in order with addRow) ----
+    const blanks = () => new Array(n).fill('');
+    const r1 = ws.addRow(blanks());
+    const r2 = ws.addRow(blanks());
+    const r3 = ws.addRow(blanks());
+    r1.height = 36; r2.height = 18; r3.height = 20;
 
-    // ---- title band ----
-    ws.getRow(1).height = 34;
-    ws.getRow(2).height = 18;
-    ws.getRow(3).height = 18;
-    ws.getRow(4).height = 4;
-    ws.getRow(5).height = 8;
+    const titleFrom = Math.min(4, n);
+    ws.mergeCells(1, titleFrom, 1, n);
+    const t = ws.getCell(1, titleFrom);
+    t.value = meta.title.toUpperCase();
+    t.font = { name: 'Calibri', size: 18, bold: true, color: { argb: BRAND.maroonHex } };
+    t.alignment = { horizontal: 'right', vertical: 'middle' };
+
+    ws.mergeCells(2, 1, 2, n);
+    const c2 = ws.getCell(2, 1);
+    c2.value = BRAND.company + '  ·  IT Asset Management';
+    c2.font = { name: 'Calibri', size: 11, bold: true, color: { argb: BRAND.inkHex } };
+    c2.alignment = { vertical: 'middle' };
+
+    ws.mergeCells(3, 1, 3, n);
+    const c3 = ws.getCell(3, 1);
+    c3.value = meta.info;
+    c3.font = { name: 'Calibri', size: 10, color: { argb: 'FF64748B' } };
+    c3.alignment = { vertical: 'top' };
+
     const logo = await loadBrandLogo();
     if (logo) {
         const id = wb.addImage({ base64: logo.dataUrl, extension: 'png' });
         const h = 30;
-        ws.addImage(id, { tl: { col: 0.15, row: 0.2 }, ext: { width: Math.round(h * logo.w / logo.h), height: h }, editAs: 'absolute' });
+        ws.addImage(id, { tl: { col: 0.1, row: 0.15 }, ext: { width: Math.round(h * logo.w / logo.h), height: h }, editAs: 'oneCell' });
     } else {
-        ws.getCell(1, 1).value = 'VIRTUOSO';
-        ws.getCell(1, 1).font = { name: 'Calibri', size: 22, bold: true, color: { argb: BRAND.maroonHex } };
+        const c1 = ws.getCell(1, 1);
+        c1.value = 'VIRTUOSO';
+        c1.font = { name: 'Calibri', size: 22, bold: true, color: { argb: BRAND.maroonHex } };
     }
-    const titleFrom = Math.min(4, n);
-    ws.mergeCells(1, titleFrom, 1, n);
-    Object.assign(ws.getCell(1, titleFrom), {
-        value: meta.title.toUpperCase(),
-        font: { name: 'Calibri', size: 18, bold: true, color: { argb: BRAND.maroonHex } },
-        alignment: { horizontal: 'right', vertical: 'middle' }
-    });
-    ws.mergeCells(2, 1, 2, n);
-    Object.assign(ws.getCell(2, 1), {
-        value: BRAND.company + '  ·  IT Asset Management',
-        font: { name: 'Calibri', size: 11, bold: true, color: { argb: BRAND.inkHex } },
-        alignment: { vertical: 'middle' }
-    });
-    ws.mergeCells(3, 1, 3, n);
-    Object.assign(ws.getCell(3, 1), {
-        value: meta.info,
-        font: { name: 'Calibri', size: 10, color: { argb: 'FF64748B' } },
-        alignment: { vertical: 'middle' }
-    });
-    for (let c = 1; c <= n; c++) ws.getCell(4, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.maroonHex } };
 
-    // ---- header ----
+    // ---- row 4: column header (maroon, white bold names) ----
     const thin = (argb) => ({ style: 'thin', color: { argb } });
-    const head = ws.getRow(HEAD);
-    head.height = 28;
-    columns.forEach((col, c) => {
-        const cell = head.getCell(c + 1);
-        cell.value = col.header;
+    const head = ws.addRow(headers);
+    head.height = 26;
+    head.eachCell({ includeEmpty: true }, (cell) => {
         cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.maroonHex } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.maroonHex }, bgColor: { argb: BRAND.maroonHex } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = { top: thin(BRAND.maroonHex), bottom: thin(BRAND.maroonHex), left: thin('FF8F2A3A'), right: thin('FF8F2A3A') };
     });
 
     // ---- body ----
-    const grid = { top: thin(BRAND.lineHex), bottom: thin(BRAND.lineHex), left: thin(BRAND.lineHex), right: thin(BRAND.lineHex) };
+    const grid = () => ({ top: thin(BRAND.lineHex), bottom: thin(BRAND.lineHex), left: thin(BRAND.lineHex), right: thin(BRAND.lineHex) });
     rows.forEach((row, i) => {
-        const r = ws.getRow(HEAD + 1 + i);
+        const values = columns.map((col, c) => {
+            const raw = row[c];
+            if (col.type === 'date' && raw instanceof Date) return new Date(Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate()));
+            if (col.type === 'money') return typeof raw === 'number' ? raw : null;
+            return exportText(raw);
+        });
+        const r = ws.addRow(values);
         r.height = 19;
         const banded = i % 2 === 1;
         columns.forEach((col, c) => {
             const cell = r.getCell(c + 1);
-            const raw = row[c];
             const font = { name: 'Calibri', size: 10.5, color: { argb: BRAND.inkHex } };
             const alignment = { vertical: 'middle', horizontal: 'left' };
-            if (col.type === 'date' && raw instanceof Date) {
-                cell.value = new Date(Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate()));
-                cell.numFmt = 'dd-mmm-yyyy';
+            const text = typeof cell.value === 'string' ? cell.value : '';
+            if (col.type === 'date') { cell.numFmt = 'dd-mmm-yyyy'; alignment.horizontal = 'center'; }
+            if (col.type === 'money') { cell.numFmt = '#,##0.00'; alignment.horizontal = 'right'; }
+            if (col.type === 'tag') { font.bold = true; font.color = { argb: BRAND.maroonHex }; }
+            if (col.type === 'ownership') {
                 alignment.horizontal = 'center';
-            } else if (col.type === 'money') {
-                cell.value = typeof raw === 'number' ? raw : null;
-                cell.numFmt = '#,##0.00';
-                alignment.horizontal = 'right';
-            } else {
-                const text = exportText(raw);
-                cell.value = text;
-                if (col.type === 'tag') { font.bold = true; font.color = { argb: BRAND.maroonHex }; }
-                if (col.type === 'ownership') {
-                    alignment.horizontal = 'center';
-                    font.bold = true;
-                    font.color = { argb: text === 'Rental' ? 'FFC2410C' : 'FF1D4ED8' };
-                }
-                if (col.type === 'status') {
-                    alignment.horizontal = 'center';
-                    const tone = XL_STATUS_COLORS[text.trim().toLowerCase()];
-                    if (tone) { font.bold = true; font.color = { argb: tone }; }
-                }
+                font.bold = true;
+                font.color = { argb: text === 'Rental' ? 'FFC2410C' : 'FF1D4ED8' };
+            }
+            if (col.type === 'status') {
+                alignment.horizontal = 'center';
+                const tone = XL_STATUS_COLORS[text.trim().toLowerCase()];
+                if (tone) { font.bold = true; font.color = { argb: tone }; }
             }
             cell.font = font;
             cell.alignment = alignment;
-            cell.border = grid;
-            if (banded) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.roseHex } };
+            cell.border = grid();
+            if (banded) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.roseHex }, bgColor: { argb: BRAND.roseHex } };
         });
+    });
+
+    // Column widths from the data (first 400 rows), like the old export
+    columns.forEach((col, i) => {
+        let chars = col.header.length + 4;
+        rows.slice(0, 400).forEach(r => { chars = Math.max(chars, exportText(r[i]).length); });
+        ws.getColumn(i + 1).width = Math.min(46, Math.max(12, chars + 2));
     });
 
     ws.autoFilter = { from: { row: HEAD, column: 1 }, to: { row: HEAD + Math.max(rows.length, 0), column: n } };
