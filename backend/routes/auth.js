@@ -3,6 +3,8 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Role = require('../models/Role');
+const { cleanPermissions, permList } = require('../utils/permissions');
 
 const auth = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/roleCheck');
@@ -47,9 +49,16 @@ router.post('/register', auth, requireSuperAdmin, async (req, res) => {
     }
     // This first password is temporary: the user chooses their own at the first sign-in
 
-    // Validate role against the schema's list
-    if (!User.schema.path('role').enumValues.includes(role)) {
+    // The role must be Super Admin or one of the roles in Settings -> Roles
+    if (role !== 'Super Admin' && !(await Role.exists({ name: role }))) {
       return res.status(400).json({ message: 'Invalid role selected.' });
+    }
+    // Optional: this user's own access instead of the role's (Super Admin always has everything)
+    let permissions = [];
+    const customAccess = role !== 'Super Admin' && req.body.customAccess === true;
+    if (customAccess) {
+      permissions = cleanPermissions(req.body.permissions);
+      if (!permissions) return res.status(400).json({ message: 'Invalid permission list.' });
     }
 
     // Check if user exists
@@ -63,11 +72,14 @@ router.post('/register', auth, requireSuperAdmin, async (req, res) => {
       username,
       password: await bcrypt.hash(password, salt),
       role,
+      customAccess,
+      permissions,
       mustChangePassword: true,
       tempPasswordExpiresAt: new Date(Date.now() + NEW_USER_TEMP_DAYS * 24 * 60 * 60 * 1000)
     });
 
-    logActivity(req, 'user.create', user.username, `New ${user.role} login created (must set own password at first sign-in)`);
+    logActivity(req, 'user.create', user.username, `New ${user.role} login created (must set own password at first sign-in)`
+      + (customAccess ? ` · Custom access: ${permList(permissions)}` : ''));
     res.status(201).json({
       user: { id: user.id, username: user.username, role: user.role },
       mustChangePassword: true,

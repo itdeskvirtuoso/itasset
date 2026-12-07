@@ -70,7 +70,7 @@
         // If it's a mutation (POST, PUT, DELETE), clear the cache.
         // The once-a-minute presence check-in changes no data, so it keeps the cache.
         const presenceOnly = typeof url === 'string' && /\/auth\/(heartbeat|logout)$/.test(url);
-        if (!presenceOnly && options.method && ['POST', 'PUT', 'DELETE'].includes(options.method.toUpperCase())) {
+        if (!presenceOnly && options.method && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method.toUpperCase())) {
             cache.clear();
         }
         
@@ -92,6 +92,67 @@ async function apiErrorMessage(response, fallback) {
     return fallback;
 }
 
+// ==========================================
+// CLEAN ADDRESS BAR (security)
+// The address bar only shows the site (localhost:5000 or the domain): never index.html,
+// auth.html or #page. The open page is kept in sessionStorage so a refresh stays on it.
+// The server's "/" sends this dashboard while the itasset_app cookie is set, else sign-in.
+// ==========================================
+const ROUTE_KEY = 'vpel.route';
+const APP_ROUTES = ['#index', '#assets', '#warranty', '#reports', '#settings', '#notifications'];
+let openRoute = '#index';
+
+function currentRoute() {
+    return openRoute;
+}
+
+function setAppCookie(on) {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = on
+        ? 'itasset_app=1; Path=/; Max-Age=86400; SameSite=Lax' + secure
+        : 'itasset_app=; Path=/; Max-Age=0; SameSite=Lax' + secure;
+}
+
+// "/" on the real server (localhost:5000, Vercel, Ubuntu). Under VS Code Live Server the
+// folder is kept ("/frontend/") because that server can't answer "/" - the page name still goes.
+const APP_BASE = location.pathname.replace(/[^/]*$/, '') || '/';
+function cleanAddressBar() {
+    if (location.pathname !== APP_BASE || location.hash || location.search) {
+        try { history.replaceState(null, '', APP_BASE); } catch (e) { /* very old browser */ }
+    }
+}
+
+// The page to open: a #page just clicked, else the one open before a refresh, else Dashboard
+function takeRoute() {
+    let hash = location.hash;
+    if (!APP_ROUTES.includes(hash)) {
+        try { hash = sessionStorage.getItem(ROUTE_KEY) || ''; } catch (e) { hash = ''; }
+    }
+    if (!APP_ROUTES.includes(hash)) hash = '#index';
+    openRoute = hash;
+    try { sessionStorage.setItem(ROUTE_KEY, hash); } catch (e) { /* storage blocked */ }
+    cleanAddressBar();
+    return hash;
+}
+
+function goToRoute(hash) {
+    window.location.hash = hash; // handleRouting picks it up and clears the address bar again
+}
+
+// Not signed in: back to "/" (the server shows the sign-in page once the cookie is gone).
+// A plain static preview server ignores the cookie, so a second bounce opens auth.html instead.
+function goToLogin() {
+    setAppCookie(false);
+    let bounced = false;
+    try {
+        bounced = Date.now() - Number(sessionStorage.getItem('vpel.bounce') || 0) < 4000;
+        sessionStorage.setItem('vpel.bounce', String(Date.now()));
+        sessionStorage.removeItem(ROUTE_KEY);
+    } catch (e) { /* storage blocked */ }
+    window.location.replace(bounced ? APP_BASE + 'auth.html' : APP_BASE);
+}
+takeRoute(); // address bar cleaned at once; Login History shows the right page from the start
+
 function currentUserRole() {
     try {
         return (JSON.parse(localStorage.getItem('user')) || {}).role || '';
@@ -101,11 +162,11 @@ function currentUserRole() {
 }
 
 function handleRouting() {
-    let hash = window.location.hash || '#index';
+    let hash = takeRoute();
     const userStr = localStorage.getItem('user');
 
-    if (!userStr && !window.location.pathname.includes('auth.html')) {
-        window.location.href = 'auth.html';
+    if (!userStr) {
+        goToLogin();
         return;
     }
 
@@ -121,7 +182,7 @@ function handleRouting() {
         fetch(API_URL + '/roles')
             .then(res => res.json())
             .then(roles => {
-                const roleObj = roles.find(r => r.name === user.role);
+                const roleObj = roles.find(r => r.name === user.role) || (roles.length === 1 ? roles[0] : null);
                 const allowedPages = roleObj ? roleObj.permissions : ['index.html'];
 
                 // Map hash to html page name for permission checking
@@ -131,7 +192,7 @@ function handleRouting() {
                 // Check if they are allowed to access this route
                 if (!allowedPages.includes(pageName) && !allowedPages.includes('*')) {
                     showToast(`Access Denied! As a ${user.role}, you cannot view this.`, 'error');
-                    window.location.hash = '#index';
+                    goToRoute('#index');
                     return;
                 }
 
@@ -190,6 +251,7 @@ function executeRoute(hash) {
     if (hash === '#warranty' && typeof loadWarrantyData === 'function') loadWarrantyData();
     if (hash === '#reports' && typeof fetchReportsData === 'function') fetchReportsData();
     if (hash === '#settings' && typeof fetchSettingsData === 'function') fetchSettingsData();
+    if (hash === '#notifications' && typeof loadNotifications === 'function') loadNotifications(true);
     if (hash === '#index' && typeof initDashboard === 'function') initDashboard();
 }
 
@@ -347,10 +409,10 @@ document.addEventListener('DOMContentLoaded', () => {
         searchInput.blur();
         const reportsSearch = document.getElementById('reports-search');
         if (reportsSearch) reportsSearch.value = query;
-        if (window.location.hash === '#reports') {
+        if (currentRoute() === '#reports') {
             if (typeof renderReports === 'function') renderReports();
         } else {
-            window.location.hash = '#reports'; // router loads the data and applies the search
+            goToRoute('#reports'); // router loads the data and applies the search
         }
     }
 
@@ -520,9 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Redirect to auth.html if not logged in
     if (!token || !userStr) {
-        if (!window.location.pathname.includes('auth.html')) {
-            window.location.href = 'auth.html';
-        }
+        goToLogin();
         return;
     }
 
@@ -558,7 +618,7 @@ document.addEventListener('DOMContentLoaded', () => {
         fetch(`${API_URL}/roles?_t=${Date.now()}`)
             .then(res => res.json())
             .then(roles => {
-                const roleObj = roles.find(r => r.name === userRole);
+                const roleObj = roles.find(r => r.name === userRole) || (roles.length === 1 && userRole !== "Super Admin" ? roles[0] : null);
                 const allowedPages = roleObj ? roleObj.permissions : ['index.html'];
                 window.userPermissions = allowedPages;
 
@@ -568,6 +628,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (saveAssetBtn) saveAssetBtn.style.display = canAddAssets ? 'inline-block' : 'none';
                 const importBtn = document.getElementById('import-excel-btn');
                 if (importBtn) importBtn.hidden = !canAddAssets;
+                // Clear Data (Reports): Super Admin, or Clear Data access for All / VPEL / Rental
+                const clearBtn = document.getElementById('reports-clear-btn');
+                if (clearBtn) clearBtn.hidden = !clearScopes().length;
+                syncExportButtons();
 
                 // Hide unauthorized sidebar links (the server enforces the same permissions)
                 const navLinks = document.querySelectorAll('.nav-links li a');
@@ -649,7 +713,7 @@ function logoutUser() {
     }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    window.location.href = 'auth.html';
+    goToLogin();
 }
 
 // =======================================================
@@ -666,8 +730,8 @@ const PRESENCE_AWAY_MS = 10 * 60 * 1000;
 const presence = { lastSent: 0, lastInput: Date.now(), timer: null };
 
 function presencePage() {
-    const link = document.querySelector('.nav-links a[href="' + (location.hash || '#index') + '"] .nav-label');
-    const label = link ? link.textContent.trim() : (location.hash || '#index').replace('#', '');
+    const link = document.querySelector('.nav-links a[href="' + currentRoute() + '"] .nav-label');
+    const label = link ? link.textContent.trim() : currentRoute().replace('#', '');
     const owner = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All' ? ' · ' + window.currentOwnershipFilter : '';
     return (label || 'Dashboard') + owner;
 }
@@ -711,7 +775,10 @@ function startPresence() {
 document.addEventListener('DOMContentLoaded', () => {
     let token = null;
     try { token = localStorage.getItem('token'); } catch (e) { /* storage blocked */ }
-    if (token && !location.pathname.includes('auth.html')) startPresence();
+    if (token) {
+        setAppCookie(true); // keeps "/" opening the dashboard while signed in
+        startPresence();
+    }
 });
 
 // Logout button: ask first (a session that expires still signs out at once via logoutUser)
@@ -1522,7 +1589,7 @@ function renderRecentActivities(activities) {
 // Run on load - only when the dashboard is the page being opened. Opening Reports or
 // Warranty directly used to load the full dashboard statistics too, for nothing.
 document.addEventListener('DOMContentLoaded', () => {
-    const hash = window.location.hash || '#index';
+    const hash = takeRoute();
     if (document.getElementById('kpi-total') && hash === '#index') {
         initDashboard();
     }
@@ -1709,7 +1776,8 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
         status: document.getElementById('status').value,
         assignedToName: document.getElementById('assignedToName') ? document.getElementById('assignedToName').value.trim() : '',
         employeeId: document.getElementById('employeeId') ? document.getElementById('employeeId').value.trim() : '',
-        assignedBy: document.getElementById('assignedBy') ? document.getElementById('assignedBy').value.trim() : ''
+        assignedBy: document.getElementById('assignedBy') ? document.getElementById('assignedBy').value.trim() : '',
+        remark: document.getElementById('remark') ? document.getElementById('remark').value.trim() : ''
     };
 
     if (assetData.ownership === 'Rental' && isVpelOnlyDeviceType(assetData.deviceType)) {
@@ -1750,7 +1818,7 @@ document.getElementById('asset-form').addEventListener('submit', async (e) => {
                 if (assignedByInput) assignedByInput.value = user.username;
             }
 
-            window.location.hash = '#index';
+            goToRoute('#index');
         } else {
             const err = await response.json();
             showToast('Error saving asset: ' + err.message, 'error');
@@ -2325,6 +2393,7 @@ function reportsCountHtml(hasFilters) {
 }
 
 function drawReportsRows(rows) {
+    reportsState.items = rows || []; // the Remark cell editor reads the current page from here
     const tbody = document.getElementById('reports-table-body');
     const countEl = document.getElementById('reports-count');
     const f = getReportsFilters();
@@ -2349,6 +2418,8 @@ function drawReportsRows(rows) {
     const perms = window.userPermissions || [];
     const canEdit = perms.includes('*') || perms.includes('edit_asset');
     const canDelete = perms.includes('*') || perms.includes('delete_asset');
+    // "Edit Report" (or Edit Asset): the Remark cell can be changed right here
+    const canRemark = perms.includes('*') || perms.includes('edit_asset') || perms.includes('edit_report');
     const hl = value => reportsHighlight(value, terms);
     const fmtDate = v => {
         const d = reportsValidDate(v);
@@ -2377,7 +2448,8 @@ function drawReportsRows(rows) {
             '<td>' + (a.vendorName ? hl(a.vendorName) : '-') + '</td>' +
             (rental ? rentCell(a) : '') +
             '<td class="actions-col">' +
-            (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
+            (canEdit ? '<button class="icon-action" title="Edit" onclick="openEditModal(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>'
+                : canRemark ? '<button class="icon-action" title="Edit remark" onclick="openRemarkEdit(\'' + id + '\')"><i class="fa-solid fa-pen"></i></button>' : '') +
             (canDelete ? '<button class="icon-action danger" title="Delete" onclick="deleteAsset(\'' + id + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
             '</td></tr>';
     }).join('');
@@ -2524,8 +2596,11 @@ function fetchSettingsData() {
     fetchRoles();
 
     // Creating logins is Super Admin only (styles.css makes [hidden] beat .primary-btn's display)
+    const isSuper = currentUserRole() === 'Super Admin';
     const addLoginBtn = document.getElementById('add-login-btn');
-    if (addLoginBtn) addLoginBtn.hidden = currentUserRole() !== 'Super Admin';
+    if (addLoginBtn) addLoginBtn.hidden = !isSuper;
+    const addRoleBtn = document.getElementById('add-role-btn');
+    if (addRoleBtn) addRoleBtn.hidden = !isSuper;
 
     fetchLoginUsers();
 }
@@ -2617,7 +2692,10 @@ async function fetchLoginUsers() {
         const action = self
             ? '<button type="button" class="secondary-btn btn-sm pw-own"><i class="fa-solid fa-key"></i> Set My Password</button>'
             : '<button type="button" class="secondary-btn btn-sm pw-temp" data-id="' + escapeHtml(u._id) + '" data-name="' + escapeHtml(u.username) +
-              '"><i class="fa-solid fa-user-lock"></i> Set Temporary Password</button>';
+              '"><i class="fa-solid fa-user-lock"></i> Set Temporary Password</button>' +
+              // Delete the login from the database (server refuses your own account and the last Super Admin)
+              '<button type="button" class="danger-btn btn-sm user-del" data-id="' + escapeHtml(u._id) + '" data-name="' + escapeHtml(u.username) +
+              '" data-role="' + escapeHtml(u.role || '') + '"><i class="fa-solid fa-trash-can"></i> Delete</button>';
         return '<tr>' +
             '<td><strong>' + escapeHtml(u.username) + '</strong>' + (self ? ' <span class="you-tag">You</span>' : '') + '</td>' +
             '<td>' + escapeHtml(u.role || '') + '</td>' +
@@ -2628,6 +2706,52 @@ async function fetchLoginUsers() {
     }).join('');
     tbody.querySelectorAll('.pw-temp').forEach(b => b.addEventListener('click', () => openTempPassword(b.dataset.id, b.dataset.name)));
     tbody.querySelectorAll('.pw-own').forEach(b => b.addEventListener('click', openOwnPassword));
+    tbody.querySelectorAll('.user-del').forEach(b => b.addEventListener('click', () => deleteLoginUser(b)));
+}
+
+// Settings -> Login users & passwords -> Delete: removes the login from the database.
+// Type the username to confirm. The user is signed out at once; assets and history stay.
+async function deleteLoginUser(btn) {
+    const name = btn.dataset.name;
+    const role = btn.dataset.role;
+    let ok = false;
+    if (typeof Swal === 'undefined') {
+        ok = window.prompt(`Delete the user "${name}" (${role})?\nThey are signed out and can no longer sign in.\n\nType the username to confirm:`) === name;
+    } else {
+        const r = await Swal.fire({
+            title: `Delete user "${escapeHtml(name)}"?`,
+            html: 'Role: <b>' + escapeHtml(role) + '</b><br>The login is removed from the database, the user is signed out at once and can no longer sign in. ' +
+                'Assets and history are kept.<br><br>Type <b>' + escapeHtml(name) + '</b> to confirm.',
+            icon: 'warning',
+            input: 'text',
+            inputPlaceholder: name,
+            inputAttributes: { autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false' },
+            showCancelButton: true,
+            confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Delete user',
+            confirmButtonColor: '#b91c1c',
+            cancelButtonColor: '#6b7280',
+            preConfirm: (v) => {
+                if (String(v || '').trim().toLowerCase() !== name.toLowerCase()) {
+                    Swal.showValidationMessage('Type the username exactly to confirm');
+                    return false;
+                }
+                return true;
+            }
+        });
+        ok = !!r.isConfirmed;
+    }
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/users/' + encodeURIComponent(btn.dataset.id), { method: 'DELETE' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not delete the user.'));
+        showToast(`User "${name}" deleted from the database.`, 'success');
+        fetchLoginUsers();
+        if (typeof fetchRoles === 'function') fetchRoles();
+    } catch (err) {
+        showToast(err.message || 'Could not delete the user.', 'error');
+        btn.disabled = false;
+    }
 }
 
 function pwEl(id) { return document.getElementById(id); }
@@ -2804,6 +2928,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast('Please select a role.', 'error');
                 return;
             }
+            const customAccess = role !== 'Super Admin' && !!document.querySelector('input[name="int-reg-mode"][value="custom"]:checked');
+            const permissions = customAccess
+                ? Array.from(document.querySelectorAll('.reg-perm')).filter(cb => cb.checked).map(cb => cb.value)
+                : undefined;
             if (password.length < 6) {
                 showToast('Password must be at least 6 characters.', 'error');
                 return;
@@ -2822,7 +2950,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         'Content-Type': 'application/json',
                         'Authorization': 'Bearer ' + token
                     },
-                    body: JSON.stringify({ username, role, password })
+                    body: JSON.stringify({ username, role, password, customAccess, permissions })
                 });
 
                 const data = await response.json().catch(() => ({}));
@@ -2856,6 +2984,8 @@ function fetchRoles() {
             tbody.innerHTML = '';
             rolesCache = {};
             window.roleUsersCache = {};
+            window.roleNames = roles.map(r => r.name);
+            fillRoleSelect();
             roles.forEach(r => {
                 rolesCache[r.name] = r.permissions;
                 window.roleUsersCache[r.name] = r.assignedUsers || [];
@@ -2865,7 +2995,7 @@ function fetchRoles() {
             const isSuperAdmin = currentUserRole() === 'Super Admin';
             roles.forEach(role => {
                 const count = role.userCount !== undefined ? role.userCount : 0;
-                const permsText = role.permissions.includes('*') ? 'Full access' : `${role.permissions.length} pages allowed`;
+                const permsText = role.permissions.includes('*') ? 'Full access' : permNames(role.permissions);
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td><strong>${escapeHtml(role.name)}</strong></td>
@@ -2887,7 +3017,7 @@ function fetchRoles() {
 window.editRole = function (roleName, trElement) {
     currentEditingRole = roleName;
     currentEditingRow = trElement;
-    document.getElementById('editing-role-name').innerHTML = '<i class="fa-solid fa-user-shield" style="color: var(--red-primary);"></i> Editing Permissions for: ' + escapeHtml(roleName);
+    document.getElementById('editing-role-name').innerHTML = '<i class="fa-solid fa-user-shield" style="color: var(--red-primary);"></i> Edit Role: ' + escapeHtml(roleName);
 
     // Super Admin always has every permission; only its users can be managed here
     const fixedRole = roleName === 'Super Admin';
@@ -2898,8 +3028,17 @@ window.editRole = function (roleName, trElement) {
     });
     const savePermsBtn = document.getElementById('save-role-perms-btn');
     if (savePermsBtn) savePermsBtn.hidden = fixedRole;
+    const nameInput = document.getElementById('role-name-input');
+    if (nameInput) { nameInput.value = roleName; nameInput.disabled = fixedRole; }
+    ['ra-username', 'ra-password'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const addBtn = document.getElementById('ra-add');
+    if (addBtn) addBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Add User to ' + escapeHtml(roleName);
+    const nameGroup = document.getElementById('role-name-group');
+    if (nameGroup) nameGroup.hidden = fixedRole;
 
     const assignedUsers = window.roleUsersCache ? (window.roleUsersCache[roleName] || []) : [];
+    const deleteRoleBtn = document.getElementById('delete-role-btn');
+    if (deleteRoleBtn) deleteRoleBtn.hidden = fixedRole || assignedUsers.length > 0;
     const usersContainer = document.getElementById('role-users-list');
     if (usersContainer) {
         usersContainer.innerHTML = '';
@@ -2918,6 +3057,15 @@ window.editRole = function (roleName, trElement) {
                     : '<span class="access-tag">Same as role</span>';
                 const accessBtnHtml = fixedRole ? '' :
                     `<button type="button" class="access-btn" onclick="openUserAccess('${escapeHtml(u._id)}')"><i class="fa-solid fa-user-gear"></i> Access</button>`;
+                // Delete this login (not your own)
+                const deleteBtnHtml = String(u._id) === String(currentUserInfo().id || '') ? '' :
+                    `<button type="button" class="user-del-btn" title="Delete user" data-user="${escapeHtml(u._id)}" data-name="${escapeHtml(u.username)}"
+                        onclick="deleteRoleUser(this)"><i class="fa-solid fa-trash-can"></i> Delete</button>`;
+                // Move this user to another role
+                const roleSelectHtml = `<select class="form-control role-move" title="Change role" aria-label="Role of ${escapeHtml(u.username)}"
+                    data-user="${escapeHtml(u._id)}" data-name="${escapeHtml(u.username)}" onchange="changeUserRole(this)">${
+                    ['Super Admin'].concat((window.roleNames || []).filter(n => n !== 'Super Admin')).map(n =>
+                        `<option value="${escapeHtml(n)}"${n === roleName ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>`;
                 usersContainer.innerHTML += `
                     <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; background: ${isBlocked ? '#fff1f2' : '#fff'}; border: 1px solid ${isBlocked ? '#fecdd3' : '#e2e8f0'}; border-radius: 6px; transition: 0.2s;">
                         <div style="display: flex; align-items: center; gap: 10px; opacity: ${isBlocked ? '0.6' : '1'};">
@@ -3068,21 +3216,23 @@ window.saveRolePermissions = async function () {
     const newPerms = Array.from(document.querySelectorAll('.perm-checkbox'))
         .filter(cb => cb.checked)
         .map(cb => cb.value);
+    const nameInput = document.getElementById('role-name-input');
+    const newName = nameInput ? nameInput.value.trim().replace(/\s+/g, ' ') : currentEditingRole;
+    if (newName.length < 2) { showToast('Please type a role name (at least 2 characters).', 'error'); return; }
 
     try {
         const response = await fetch(API_URL + '/roles/' + encodeURIComponent(currentEditingRole), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ permissions: newPerms })
+            body: JSON.stringify({ permissions: newPerms, newName })
         });
 
         if (response.ok) {
-            showToast('Permissions saved successfully!', 'success');
-            rolesCache[currentEditingRole] = newPerms;
+            const renamed = newName !== currentEditingRole;
+            showToast(renamed ? `Role renamed to "${newName}" and access saved.` : 'Role access saved.', 'success');
             cancelRoleEdit();
-            if (currentEditingRow) {
-                currentEditingRow.cells[1].innerHTML = `<span style="color:var(--text-muted);">${newPerms.length} pages allowed</span>`;
-            }
+            fetchRoles();
+            if (typeof fetchLoginUsers === 'function') fetchLoginUsers();
         } else {
             showToast(await apiErrorMessage(response, 'Failed to save permissions.'), 'error');
         }
@@ -3091,6 +3241,578 @@ window.saveRolePermissions = async function () {
         showToast('Server error while saving.', 'error');
     }
 }
+
+// Short list of what a role may use, e.g. "Dashboard, Reports, Clear All Data"
+const PERM_LABELS = {
+    'index.html': 'Dashboard', 'assets.html': 'Asset Master', edit_asset: 'Edit', delete_asset: 'Delete',
+    'warranty.html': 'Warranty', 'reports.html': 'Reports', 'settings.html': 'Settings',
+    clear_data: 'Clear Data (All)', clear_vpel: 'Clear Data (VPEL)', clear_rental: 'Clear Data (Rental)',
+    edit_report: 'Edit Report', export_dashboard: 'Export (Dashboard)', export_reports: 'Export (Reports)'
+};
+function permNames(list) {
+    const names = (list || []).map(p => PERM_LABELS[p]).filter(Boolean);
+    return names.length ? names.join(', ') : 'Dashboard';
+}
+
+// ===== Roles: add / remove, move a user to another role =====
+function fillRoleSelect() {
+    const select = document.getElementById('int-reg-role');
+    if (!select) return;
+    const keep = select.value;
+    const names = ['Super Admin'].concat((window.roleNames || []).filter(n => n !== 'Super Admin'));
+    select.innerHTML = '<option value="" disabled>Select user role</option>' +
+        names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    select.value = names.includes(keep) ? keep : '';
+    syncRegAccess();
+}
+
+function syncRegAccess() {
+    const select = document.getElementById('int-reg-role');
+    const group = document.getElementById('int-reg-access-group');
+    if (!select || !group) return;
+    const role = select.value;
+    group.hidden = !role || role === 'Super Admin';
+    const custom = !!document.querySelector('input[name="int-reg-mode"][value="custom"]:checked');
+    const rolePerms = rolesCache[role] || ['index.html'];
+    const info = document.getElementById('int-reg-role-perms');
+    if (info) info.textContent = role ? 'Uses the ' + role + ' role: ' + permNames(rolePerms) + '.' : 'Uses the role\'s permissions.';
+    document.querySelectorAll('.reg-perm').forEach(cb => {
+        if (!custom) cb.checked = cb.value === 'index.html' || rolePerms.includes('*') || rolePerms.includes(cb.value);
+        cb.disabled = !custom || cb.value === 'index.html';
+    });
+    document.getElementById('int-reg-perms').classList.toggle('is-locked', !custom);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const roleSelect = document.getElementById('int-reg-role');
+    if (roleSelect) roleSelect.addEventListener('change', syncRegAccess);
+    document.querySelectorAll('input[name="int-reg-mode"]').forEach(r => r.addEventListener('change', syncRegAccess));
+});
+
+function showModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.style.display = 'flex';
+    void modal.offsetWidth;
+    modal.style.opacity = '1';
+    const content = modal.querySelector('.modal-content');
+    if (content) content.style.transform = 'scale(1)';
+}
+
+function hideModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.style.opacity = '0';
+    const content = modal.querySelector('.modal-content');
+    if (content) content.style.transform = 'scale(0.95)';
+    setTimeout(() => { modal.style.display = 'none'; }, 250);
+}
+
+window.openNewRole = function () {
+    document.getElementById('new-role-name').value = '';
+    document.querySelectorAll('.new-role-perm').forEach(cb => { cb.checked = cb.value === 'index.html'; });
+    showModal('new-role-modal');
+    setTimeout(() => document.getElementById('new-role-name').focus(), 120);
+};
+window.closeNewRole = () => hideModal('new-role-modal');
+
+window.saveNewRole = async function () {
+    const name = document.getElementById('new-role-name').value.trim().replace(/\s+/g, ' ');
+    if (!/^[A-Za-z0-9][A-Za-z0-9 &._-]{1,31}$/.test(name)) {
+        showToast('Role name: 2–32 characters (letters, numbers, space, & . _ -).', 'error');
+        return;
+    }
+    const permissions = Array.from(document.querySelectorAll('.new-role-perm')).filter(cb => cb.checked).map(cb => cb.value);
+    const btn = document.getElementById('new-role-save');
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/roles', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, permissions })
+        });
+        if (!res.ok) { showToast(await apiErrorMessage(res, 'Could not create the role.'), 'error'); return; }
+        showToast(`Role "${name}" created. Add users to it with "Add User".`, 'success');
+        closeNewRole();
+        fetchRoles();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+window.deleteRole = async function () {
+    const name = currentEditingRole;
+    if (!name || name === 'Super Admin') return;
+    const ok = await Swal.fire({
+        title: `Remove the "${name}" role?`,
+        text: 'No user has this role any more. This cannot be undone.',
+        icon: 'warning', showCancelButton: true,
+        confirmButtonColor: '#b91c1c', confirmButtonText: 'Yes, remove it'
+    });
+    if (!ok.isConfirmed) return;
+    try {
+        const res = await fetch(API_URL + '/roles/' + encodeURIComponent(name), { method: 'DELETE' });
+        if (!res.ok) { showToast(await apiErrorMessage(res, 'Could not remove the role.'), 'error'); return; }
+        showToast(`Role "${name}" removed.`, 'success');
+        cancelRoleEdit();
+        fetchRoles();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+    }
+};
+
+// Role pop-up: "Add User" creates a login with this role (same rules as Settings -> Add User)
+window.addUserToRole = async function () {
+    const role = currentEditingRole;
+    const userInput = document.getElementById('ra-username');
+    const passInput = document.getElementById('ra-password');
+    const username = userInput.value.trim();
+    const password = passInput.value;
+    if (!role) return;
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
+        showToast('Username must be 3–32 characters: letters, numbers, dot, dash or underscore.', 'error');
+        userInput.focus();
+        return;
+    }
+    if (password.length < 6) {
+        showToast('Password must be at least 6 characters.', 'error');
+        passInput.focus();
+        return;
+    }
+    const btn = document.getElementById('ra-add');
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password, role })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.message || 'Could not create the user.', 'error'); return; }
+        const created = (data.user && data.user.username) || username.toLowerCase();
+        showToast(`User "${created}" added to ${role}. Give them this password - at the first sign-in they must set their own.`, 'success');
+        userInput.value = '';
+        passInput.value = '';
+        // Re-open the pop-up with the new user in the list
+        const list = await (await fetch(API_URL + '/roles?_t=' + Date.now())).json();
+        list.forEach(r => { rolesCache[r.name] = r.permissions; window.roleUsersCache[r.name] = r.assignedUsers || []; });
+        editRole(role, currentEditingRow);
+        fetchRoles();
+        if (typeof fetchLoginUsers === 'function') fetchLoginUsers();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+// Role pop-up: delete a user's login (server refuses your own account and the last Super Admin)
+window.deleteRoleUser = async function (btn) {
+    const name = btn.dataset.name;
+    const ok = typeof Swal === 'undefined'
+        ? window.confirm(`Delete the user "${name}"? They are signed out and can no longer sign in.`)
+        : (await Swal.fire({
+            title: `Delete user "${name}"?`,
+            text: 'The login is removed, they are signed out at once and can no longer sign in. Assets and history are kept.',
+            icon: 'warning', showCancelButton: true,
+            confirmButtonColor: '#b91c1c', cancelButtonColor: '#6b7280', confirmButtonText: 'Yes, delete user'
+        })).isConfirmed;
+    if (!ok) return;
+    const role = currentEditingRole;
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/users/' + encodeURIComponent(btn.dataset.user), { method: 'DELETE' });
+        if (!res.ok) { showToast(await apiErrorMessage(res, 'Could not delete the user.'), 'error'); btn.disabled = false; return; }
+        showToast(`User "${name}" deleted.`, 'success');
+        const list = await (await fetch(API_URL + '/roles?_t=' + Date.now())).json();
+        list.forEach(r => { rolesCache[r.name] = r.permissions; window.roleUsersCache[r.name] = r.assignedUsers || []; });
+        editRole(role, currentEditingRow);
+        fetchRoles();
+        if (typeof fetchLoginUsers === 'function') fetchLoginUsers();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+        btn.disabled = false;
+    }
+};
+
+window.changeUserRole = async function (select) {
+    const from = currentEditingRole;
+    const role = select.value;
+    const username = select.dataset.name;
+    try {
+        const res = await fetch(API_URL + '/users/' + encodeURIComponent(select.dataset.user) + '/role', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role })
+        });
+        if (!res.ok) {
+            showToast(await apiErrorMessage(res, 'Could not change the role.'), 'error');
+            select.value = from;
+            return;
+        }
+        showToast(`"${username}" is now ${role}. It applies from their next page load.`, 'success');
+        cancelRoleEdit();
+        fetchRoles();
+        if (typeof fetchLoginUsers === 'function') fetchLoginUsers();
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+        select.value = from;
+    }
+};
+
+// =======================================================
+// CLEAR ALL DATA (server: routes/data.js). Every clear asks the user to type DELETE.
+//  - Reports "Clear All Data": assets of the open tab (All / VPEL / Rental) - Super Admin
+//    or "Clear All Data" access
+//  - Settings: assets, Login History, Work History or everything - Super Admin
+// Logins, roles and passwords are never deleted.
+// =======================================================
+async function confirmTypedDelete(title, html) {
+    if (typeof Swal === 'undefined') {
+        return window.prompt(title + '\n\nType DELETE to confirm:') === 'DELETE';
+    }
+    const r = await Swal.fire({
+        title,
+        html,
+        icon: 'warning',
+        input: 'text',
+        inputPlaceholder: 'Type DELETE',
+        inputAttributes: { autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' },
+        showCancelButton: true,
+        confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Delete permanently',
+        confirmButtonColor: '#b91c1c',
+        cancelButtonColor: '#6b7280',
+        focusCancel: false,
+        preConfirm: (v) => {
+            if (String(v || '').trim() !== 'DELETE') {
+                Swal.showValidationMessage('Type DELETE (capital letters) to confirm');
+                return false;
+            }
+            return true;
+        }
+    });
+    return !!r.isConfirmed;
+}
+
+const CLEAR_TEXT = {
+    assets: ['Clear the asset register?', 'Every asset (VPEL and Rental) is deleted from the database. Export Excel first if you need a copy.'],
+    logins: ['Clear Login History?', 'All sign-in records and failed attempts are deleted. People signed in right now stay signed in.'],
+    work: ['Clear Work History?', 'Every record of who added, edited, deleted or exported is deleted. The clear itself stays recorded.'],
+    all: ['Clear ALL data?', 'All assets, Login History and Work History are deleted. Logins, roles and passwords are kept.']
+};
+
+async function runClear(scope, ownership) {
+    try {
+        const res = await fetch(API_URL + '/data/clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scope, confirm: 'DELETE', ownership: ownership || 'All' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.message || 'Could not clear the data.', 'error'); return false; }
+        showToast(data.message + (data.backup ? ' A backup was saved on the server.' : ''), 'success');
+        // Refresh whatever is on screen
+        if ((scope === 'assets' || scope === 'all')) {
+            if (typeof fetchReportsData === 'function' && currentRoute() === '#reports') fetchReportsData();
+            if (typeof fetchDashboardStats === 'function') fetchDashboardStats();
+        }
+        if ((scope === 'logins' || scope === 'all') && typeof loadLoginHistory === 'function' && auditUi.tab === 'logins') { loadLoginStats(); loadLoginHistory(); }
+        if ((scope === 'work' || scope === 'all') && typeof loadWorkHistory === 'function' && auditUi.tab === 'work') loadWorkHistory();
+        return true;
+    } catch (err) {
+        showToast('Cannot connect to the server.', 'error');
+        return false;
+    }
+}
+
+window.clearData = async function (scope) {
+    const [title, text] = CLEAR_TEXT[scope] || CLEAR_TEXT.all;
+    if (!(await confirmTypedDelete(title, escapeHtml(text) + '<br><br><b>This cannot be undone.</b>'))) return;
+    await runClear(scope, 'All');
+};
+
+// Export buttons follow the access: "Export Excel - Dashboard" (card pop-ups) and
+// "Export Excel - Reports" (Excel + PDF in Reports). The server checks the same.
+function canExport(where) {
+    const perms = window.userPermissions || [];
+    return perms.includes('*') || perms.includes(where === 'dashboard' ? 'export_dashboard' : 'export_reports');
+}
+function syncExportButtons() {
+    const show = (id, ok) => { const el = document.getElementById(id); if (el) el.hidden = !ok; };
+    show('reports-export-excel', canExport('reports'));
+    show('reports-export-pdf', canExport('reports'));
+    show('kpi-export-btn', canExport('dashboard'));
+}
+
+// Which parts of the asset register this user may clear: All, VPEL, Rental
+function clearScopes() {
+    const perms = window.userPermissions || [];
+    if (perms.includes('*') || perms.includes('clear_data')) return ['All', 'VPEL', 'Rental'];
+    return [perms.includes('clear_vpel') ? 'VPEL' : '', perms.includes('clear_rental') ? 'Rental' : ''].filter(Boolean);
+}
+
+// Reports: pick All / VPEL / Rental (starts on the open tab), then type DELETE
+window.clearAssetData = async function () {
+    const scopes = clearScopes();
+    if (!scopes.length) { showToast("You don't have Clear Data access.", 'error'); return; }
+    const open = window.currentOwnershipFilter || 'All';
+    const start = scopes.includes(open) ? open : scopes[0];
+    const label = { All: 'All assets (VPEL + Rental)', VPEL: 'VPEL assets only', Rental: 'Rental assets only' };
+    const options = scopes.map(o => `<option value="${o}"${o === start ? ' selected' : ''}>${label[o]}</option>`).join('');
+    let scope = start;
+    if (typeof Swal === 'undefined') {
+        if (window.prompt('Clear ' + label[scope] + '?\n\nType DELETE to confirm:') !== 'DELETE') return;
+    } else {
+        const r = await Swal.fire({
+            title: 'Clear Data',
+            html: '<label for="clear-scope" style="display:block;text-align:left;font-weight:600;margin:0 0 6px;">What to delete</label>' +
+                `<select id="clear-scope" class="swal2-select" style="display:block;width:100%;margin:0 0 14px;">${options}</select>` +
+                '<p style="margin:0 0 10px;">Export Excel first if you need a copy. <b>This cannot be undone.</b></p>' +
+                '<input id="clear-confirm" class="swal2-input" placeholder="Type DELETE" autocomplete="off" spellcheck="false" style="width:100%;margin:0;">',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Delete permanently',
+            confirmButtonColor: '#b91c1c',
+            cancelButtonColor: '#6b7280',
+            preConfirm: () => {
+                if (document.getElementById('clear-confirm').value.trim() !== 'DELETE') {
+                    Swal.showValidationMessage('Type DELETE (capital letters) to confirm');
+                    return false;
+                }
+                return document.getElementById('clear-scope').value;
+            }
+        });
+        if (!r.isConfirmed) return;
+        scope = r.value;
+    }
+    await runClear('assets', scope);
+};
+
+// =======================================================
+// REPORTS: Edit button for users with only "Edit Report" access -> a small pop-up where
+// only the Remark can be changed (Edit Asset users get the full Edit pop-up instead).
+// Server: PATCH /api/assets/:id/remark; a change by a manager / user goes to the admin's Notifications.
+// =======================================================
+const remarkEdit = { id: null, old: '' };
+
+function findReportRow(id) {
+    return (reportsState && Array.isArray(reportsState.items) ? reportsState.items : []).find(a => String(a._id) === String(id));
+}
+
+window.openRemarkEdit = function (id) {
+    const row = findReportRow(id) || {};
+    remarkEdit.id = id;
+    remarkEdit.old = row.remark || '';
+    document.getElementById('re-tag').textContent = row.assetTagNumber || '—';
+    document.getElementById('re-info').textContent = [row.deviceType, row.make, row.assignedToName].filter(Boolean).join(' · ');
+    const input = document.getElementById('re-remark');
+    input.value = remarkEdit.old;
+    document.getElementById('re-note').hidden = currentUserRole() === 'Super Admin';
+    showModal('remark-modal');
+    setTimeout(() => { input.focus(); input.select(); }, 120);
+};
+
+window.closeRemarkEdit = () => hideModal('remark-modal');
+
+window.saveRemarkEdit = async function () {
+    if (!remarkEdit.id) return;
+    const value = document.getElementById('re-remark').value.trim();
+    if (value === remarkEdit.old.trim()) { closeRemarkEdit(); return; }
+    const btn = document.getElementById('re-save');
+    btn.disabled = true;
+    try {
+        const res = await fetch(API_URL + '/assets/' + encodeURIComponent(remarkEdit.id) + '/remark', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ remark: value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'Could not save the remark.');
+        const row = findReportRow(remarkEdit.id);
+        if (row) row.remark = data.remark;
+        closeRemarkEdit();
+        showToast(currentUserRole() === 'Super Admin' ? 'Remark saved.' : 'Remark saved. The admin has been notified.', 'success');
+        if (typeof fetchReportsData === 'function') fetchReportsData();
+    } catch (err) {
+        showToast(err.message || 'Could not save the remark.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const input = document.getElementById('re-remark');
+    if (input) input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveRemarkEdit(); }
+        if (e.key === 'Escape') closeRemarkEdit();
+    });
+});
+
+// =======================================================
+// NOTIFICATIONS (top menu, Super Admin only) - server: routes/notifications.js
+// When a manager / user (not a Super Admin) changes an asset's Remark, the server writes a
+// message. The menu badge shows how many this admin has not read yet; it checks every 30 s
+// and a new message also pops up as a toast. Each admin has their own read / unread.
+// =======================================================
+const NOTIF_POLL_MS = 30 * 1000;
+const notifUi = { filter: 'all', page: 1, items: [], unread: 0, wired: false, timer: null, lastSeenId: null };
+
+function notifTime(d) {
+    const t = new Date(d);
+    if (isNaN(t)) return '';
+    const mins = Math.round((Date.now() - t.getTime()) / 60000);
+    const ago = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : mins < 1440 ? Math.round(mins / 60) + ' h ago' : Math.round(mins / 1440) + ' d ago';
+    return t.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + ago;
+}
+
+function paintNotifBadge(n) {
+    notifUi.unread = n;
+    const badge = document.getElementById('notif-badge');
+    if (badge) {
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.hidden = !n;
+    }
+    const link = document.querySelector('.nav-links a[href="#notifications"]');
+    if (link) link.title = n ? n + ' unread notification' + (n === 1 ? '' : 's') : 'Notifications';
+}
+
+async function refreshNotifBadge() {
+    if (currentUserRole() !== 'Super Admin' || document.hidden) return;
+    try {
+        const res = await fetch(API_URL + '/notifications/count', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        const latestId = d.latest ? String(d.latest._id) : null;
+        // A new message since the last check -> short pop-up (not on the first check after load)
+        if (notifUi.lastSeenId !== null && latestId && latestId !== notifUi.lastSeenId && d.unread > notifUi.unread) {
+            const l = d.latest;
+            showToast(`🔔 ${l.byUsername || 'A user'} changed the remark on ${l.assetTag || 'an asset'}`, 'info');
+            if (currentRoute() === '#notifications') loadNotifications(true);
+        }
+        notifUi.lastSeenId = latestId || '';
+        paintNotifBadge(d.unread || 0);
+    } catch (e) { /* offline: keep the old badge */ }
+}
+
+function startNotifications() {
+    if (notifUi.timer || currentUserRole() !== 'Super Admin') return;
+    refreshNotifBadge();
+    notifUi.timer = setInterval(refreshNotifBadge, NOTIF_POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNotifBadge(); });
+}
+
+function notifRow(n) {
+    const who = escapeHtml(n.byUsername || 'Unknown user');
+    const role = n.byRole ? ' <span class="nt-role">' + escapeHtml(n.byRole) + '</span>' : '';
+    const tag = escapeHtml(n.assetTag || '—');
+    const val = (v) => v ? '<q>' + escapeHtml(v) + '</q>' : '<em>empty</em>';
+    return '<li class="nt-item' + (n.read ? '' : ' is-unread') + '" data-id="' + escapeHtml(n._id) + '">' +
+        '<span class="nt-ico"><i class="fa-solid fa-comment-dots"></i></span>' +
+        '<div class="nt-body">' +
+            '<div class="nt-title"><b>' + who + '</b>' + role + ' changed the remark on <b class="nt-tag">' + tag + '</b></div>' +
+            (n.assetInfo ? '<div class="nt-info">' + escapeHtml(n.assetInfo) + '</div>' : '') +
+            '<div class="nt-change"><span class="nt-old">' + val(n.oldValue) + '</span><i class="fa-solid fa-arrow-right"></i><span class="nt-new">' + val(n.newValue) + '</span></div>' +
+            '<div class="nt-time"><i class="fa-regular fa-clock"></i> ' + escapeHtml(notifTime(n.at)) + '</div>' +
+        '</div>' +
+        '<div class="nt-actions">' +
+            (n.read ? '' : '<button type="button" class="secondary-btn btn-sm" data-act="read" title="Mark as read"><i class="fa-solid fa-check"></i> Read</button>') +
+            (n.asset ? '<button type="button" class="secondary-btn btn-sm" data-act="open" title="Open the asset"><i class="fa-solid fa-pen"></i> Open</button>' : '') +
+            '<button type="button" class="icon-action danger" data-act="delete" title="Remove"><i class="fa-solid fa-xmark"></i></button>' +
+        '</div></li>';
+}
+
+async function loadNotifications(reset) {
+    if (currentUserRole() !== 'Super Admin') return;
+    wireNotifications();
+    if (reset) { notifUi.page = 1; notifUi.items = []; }
+    const list = document.getElementById('nt-list');
+    if (reset && list) list.innerHTML = '<li class="nt-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</li>';
+    try {
+        const res = await fetch(API_URL + '/notifications?filter=' + notifUi.filter + '&page=' + notifUi.page + '&limit=30', { cache: 'no-store' });
+        if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not load notifications.'));
+        const d = await res.json();
+        notifUi.items = notifUi.items.concat(d.items || []);
+        document.getElementById('nt-n-unread').textContent = d.unread || 0;
+        if (notifUi.filter === 'all') document.getElementById('nt-n-all').textContent = d.total || 0;
+        paintNotifBadge(d.unread || 0);
+        list.innerHTML = notifUi.items.length ? notifUi.items.map(notifRow).join('')
+            : '<li class="nt-empty"><i class="fa-regular fa-bell-slash"></i><br>' +
+              (notifUi.filter === 'unread' ? 'No unread notifications.' : 'No notifications yet. When a manager changes a remark, it shows here.') + '</li>';
+        document.getElementById('nt-more').hidden = d.page >= d.pages;
+    } catch (err) {
+        if (list) list.innerHTML = '<li class="nt-empty">' + escapeHtml(err.message || 'Could not load notifications.') + '</li>';
+    }
+}
+
+async function markNotifications(body) {
+    const res = await fetch(API_URL + '/notifications/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not mark as read.'));
+}
+
+function wireNotifications() {
+    if (notifUi.wired) return;
+    notifUi.wired = true;
+    document.querySelectorAll('.nt-chip').forEach(b => b.addEventListener('click', () => {
+        notifUi.filter = b.dataset.filter;
+        document.querySelectorAll('.nt-chip').forEach(x => {
+            x.classList.toggle('is-active', x === b);
+            x.setAttribute('aria-selected', x === b ? 'true' : 'false');
+        });
+        loadNotifications(true);
+    }));
+    document.getElementById('nt-refresh').addEventListener('click', () => loadNotifications(true));
+    document.getElementById('nt-more-btn').addEventListener('click', () => { notifUi.page += 1; loadNotifications(false); });
+    document.getElementById('nt-read-all').addEventListener('click', async () => {
+        try { await markNotifications({ all: true }); showToast('All notifications marked as read.'); loadNotifications(true); }
+        catch (err) { showToast(err.message, 'error'); }
+    });
+    document.getElementById('nt-clear').addEventListener('click', async () => {
+        const ok = typeof Swal === 'undefined'
+            ? window.confirm('Clear all notifications? This cannot be undone.')
+            : (await Swal.fire({ title: 'Clear all notifications?', text: 'Every message is removed for all admins. This cannot be undone.',
+                icon: 'warning', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'Yes, clear all' })).isConfirmed;
+        if (!ok) return;
+        const res = await fetch(API_URL + '/notifications', { method: 'DELETE' });
+        if (!res.ok) { showToast(await apiErrorMessage(res, 'Could not clear.'), 'error'); return; }
+        showToast('All notifications cleared.');
+        loadNotifications(true);
+    });
+    document.getElementById('nt-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-act]');
+        const li = e.target.closest('.nt-item');
+        if (!btn || !li) return;
+        const id = li.dataset.id;
+        const item = notifUi.items.find(n => String(n._id) === id);
+        try {
+            if (btn.dataset.act === 'read') {
+                await markNotifications({ ids: [id] });
+                if (item) item.read = true;
+                li.outerHTML = notifRow(item);
+                paintNotifBadge(Math.max(notifUi.unread - 1, 0));
+                document.getElementById('nt-n-unread').textContent = notifUi.unread;
+            } else if (btn.dataset.act === 'open' && item && item.asset) {
+                if (!item.read) { markNotifications({ ids: [id] }).then(() => { item.read = true; refreshNotifBadge(); }).catch(() => {}); }
+                if (typeof openEditModal === 'function') openEditModal(item.asset);
+            } else if (btn.dataset.act === 'delete') {
+                const res = await fetch(API_URL + '/notifications/' + encodeURIComponent(id), { method: 'DELETE' });
+                if (!res.ok) throw new Error(await apiErrorMessage(res, 'Could not remove.'));
+                loadNotifications(true);
+            }
+        } catch (err) {
+            showToast(err.message || 'Something went wrong.', 'error');
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    let token = null;
+    try { token = localStorage.getItem('token'); } catch (e) { /* storage blocked */ }
+    if (token && document.getElementById('notif-badge')) startNotifications();
+});
 
 // ==========================================
 // KPI MODAL LOGIC
@@ -3998,6 +4720,11 @@ const EXPORT_LIBS = {
         ['https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'],
         ['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js']
     ],
+    // Branded workbook (VIRTUOSO logo, title band, maroon header) - see downloadExcelBranded()
+    excelPro: [
+        ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'],
+        ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js']
+    ],
     pdf: [[
         'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js'
@@ -4019,6 +4746,7 @@ function loadScriptOnce(src) {
 }
 const exportLibReady = {
     excel: () => !!(window.XLSX && window.XLSX.utils),
+    excelPro: () => !!(window.ExcelJS && window.ExcelJS.Workbook),
     pdf: () => !!(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API && window.jspdf.jsPDF.API.autoTable)
 };
 async function loadExportLibrary(kind) {
@@ -4148,16 +4876,209 @@ function downloadExcel(filename, sheetName, columns, rows) {
     }
 }
 
+// ===================== BRANDED EXPORTS (Excel + PDF) =====================
+// Both files open with the VIRTUOSO logo, a title, who / when / scope / total, then the
+// table in the app's maroon theme. The Excel title rows hold none of the column words, so
+// Import still finds the real header row (routes/assets.js skips "decorative title rows")
+// and an exported file can be imported back unchanged.
+const BRAND = {
+    company: 'Virtuoso Projects & Engineers Pvt. Ltd.',
+    maroon: [104, 5, 18], maroonHex: 'FF680512', rose: [253, 245, 246], roseHex: 'FFFDF5F6',
+    line: [236, 220, 224], lineHex: 'FFE7D7DB', ink: [31, 41, 55], inkHex: 'FF1F2937', mute: [100, 116, 139]
+};
+let brandLogo = null; // { dataUrl, w, h } of logo-wordmark.png, read once
+async function loadBrandLogo() {
+    if (brandLogo) return brandLogo;
+    try {
+        const res = await fetch('logo-wordmark.png', { cache: 'force-cache' });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(fr.result);
+            fr.onerror = reject;
+            fr.readAsDataURL(blob);
+        });
+        const size = await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve({ w: img.naturalWidth || 300, h: img.naturalHeight || 33 });
+            img.onerror = () => resolve({ w: 300, h: 33 });
+            img.src = dataUrl;
+        });
+        brandLogo = { dataUrl, w: size.w, h: size.h };
+    } catch (e) { brandLogo = null; }
+    return brandLogo;
+}
+
+function exportMeta(count, title) {
+    const scope = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All' ? window.currentOwnershipFilter : 'All (VPEL + Rental)';
+    const user = (currentUserInfo().username || '').trim();
+    const when = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return {
+        title: title || 'IT Asset Register',
+        info: 'Scope: ' + scope + '   |   Generated: ' + when + (user ? '   |   By: ' + user : '') + '   |   Total: ' + fmtListCount(count) + (count === 1 ? ' record' : ' records')
+    };
+}
+
+function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// ExcelJS workbook: logo + title band, maroon header, banded rows, frozen header, filters,
+// print set-up (landscape, fit to width, header row repeats, footer with page numbers).
+async function downloadExcelBranded(filename, sheetName, columns, rows, meta) {
+    const EJ = window.ExcelJS;
+    const n = columns.length;
+    const HEAD = 6; // header row number (rows 1-5 are the title band)
+    const wb = new EJ.Workbook();
+    wb.creator = 'VIRTUOSO IT Asset Management';
+    wb.created = new Date();
+    const ws = wb.addWorksheet(String(sheetName || 'Asset Register').slice(0, 31), {
+        views: [{ state: 'frozen', ySplit: HEAD, showGridLines: false }],
+        pageSetup: {
+            paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+            margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.25, footer: 0.3 },
+            printTitlesRow: HEAD + ':' + HEAD
+        },
+        headerFooter: {
+            oddFooter: '&L&8' + BRAND.company + '&C&8' + meta.title + '&R&8Page &P of &N'
+        }
+    });
+
+    // Column widths from the data (first 400 rows), like the old export
+    ws.columns = columns.map((col, i) => {
+        let chars = col.header.length + 4;
+        rows.slice(0, 400).forEach(r => { chars = Math.max(chars, exportText(r[i]).length); });
+        return { width: Math.min(46, Math.max(12, chars + 2)) };
+    });
+
+    // ---- title band ----
+    ws.getRow(1).height = 34;
+    ws.getRow(2).height = 18;
+    ws.getRow(3).height = 18;
+    ws.getRow(4).height = 4;
+    ws.getRow(5).height = 8;
+    const logo = await loadBrandLogo();
+    if (logo) {
+        const id = wb.addImage({ base64: logo.dataUrl, extension: 'png' });
+        const h = 30;
+        ws.addImage(id, { tl: { col: 0.15, row: 0.2 }, ext: { width: Math.round(h * logo.w / logo.h), height: h }, editAs: 'absolute' });
+    } else {
+        ws.getCell(1, 1).value = 'VIRTUOSO';
+        ws.getCell(1, 1).font = { name: 'Calibri', size: 22, bold: true, color: { argb: BRAND.maroonHex } };
+    }
+    const titleFrom = Math.min(4, n);
+    ws.mergeCells(1, titleFrom, 1, n);
+    Object.assign(ws.getCell(1, titleFrom), {
+        value: meta.title.toUpperCase(),
+        font: { name: 'Calibri', size: 18, bold: true, color: { argb: BRAND.maroonHex } },
+        alignment: { horizontal: 'right', vertical: 'middle' }
+    });
+    ws.mergeCells(2, 1, 2, n);
+    Object.assign(ws.getCell(2, 1), {
+        value: BRAND.company + '  ·  IT Asset Management',
+        font: { name: 'Calibri', size: 11, bold: true, color: { argb: BRAND.inkHex } },
+        alignment: { vertical: 'middle' }
+    });
+    ws.mergeCells(3, 1, 3, n);
+    Object.assign(ws.getCell(3, 1), {
+        value: meta.info,
+        font: { name: 'Calibri', size: 10, color: { argb: 'FF64748B' } },
+        alignment: { vertical: 'middle' }
+    });
+    for (let c = 1; c <= n; c++) ws.getCell(4, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.maroonHex } };
+
+    // ---- header ----
+    const thin = (argb) => ({ style: 'thin', color: { argb } });
+    const head = ws.getRow(HEAD);
+    head.height = 28;
+    columns.forEach((col, c) => {
+        const cell = head.getCell(c + 1);
+        cell.value = col.header;
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.maroonHex } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = { top: thin(BRAND.maroonHex), bottom: thin(BRAND.maroonHex), left: thin('FF8F2A3A'), right: thin('FF8F2A3A') };
+    });
+
+    // ---- body ----
+    const grid = { top: thin(BRAND.lineHex), bottom: thin(BRAND.lineHex), left: thin(BRAND.lineHex), right: thin(BRAND.lineHex) };
+    rows.forEach((row, i) => {
+        const r = ws.getRow(HEAD + 1 + i);
+        r.height = 19;
+        const banded = i % 2 === 1;
+        columns.forEach((col, c) => {
+            const cell = r.getCell(c + 1);
+            const raw = row[c];
+            const font = { name: 'Calibri', size: 10.5, color: { argb: BRAND.inkHex } };
+            const alignment = { vertical: 'middle', horizontal: 'left' };
+            if (col.type === 'date' && raw instanceof Date) {
+                cell.value = new Date(Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate()));
+                cell.numFmt = 'dd-mmm-yyyy';
+                alignment.horizontal = 'center';
+            } else if (col.type === 'money') {
+                cell.value = typeof raw === 'number' ? raw : null;
+                cell.numFmt = '#,##0.00';
+                alignment.horizontal = 'right';
+            } else {
+                const text = exportText(raw);
+                cell.value = text;
+                if (col.type === 'tag') { font.bold = true; font.color = { argb: BRAND.maroonHex }; }
+                if (col.type === 'ownership') {
+                    alignment.horizontal = 'center';
+                    font.bold = true;
+                    font.color = { argb: text === 'Rental' ? 'FFC2410C' : 'FF1D4ED8' };
+                }
+                if (col.type === 'status') {
+                    alignment.horizontal = 'center';
+                    const tone = XL_STATUS_COLORS[text.trim().toLowerCase()];
+                    if (tone) { font.bold = true; font.color = { argb: tone }; }
+                }
+            }
+            cell.font = font;
+            cell.alignment = alignment;
+            cell.border = grid;
+            if (banded) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.roseHex } };
+        });
+    });
+
+    ws.autoFilter = { from: { row: HEAD, column: 1 }, to: { row: HEAD + Math.max(rows.length, 0), column: n } };
+
+    const buffer = await wb.xlsx.writeBuffer();
+    saveBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
+}
+
 function assetExportFilename(prefix) {
     const scope = window.currentOwnershipFilter && window.currentOwnershipFilter !== 'All'
         ? '_' + window.currentOwnershipFilter : '';
     return String(prefix).replace(/\s+/g, '_') + scope + '_' + new Date().toISOString().split('T')[0] + '.xlsx';
 }
 
-// rows are plain asset records
-function exportAssetsWorkbook(rows, prefix) {
+// rows are plain asset records. Up to EXCEL_STYLED_ROW_LIMIT rows: the branded workbook
+// (logo + title + maroon header). Bigger files, or if that library is blocked: the plain styled sheet.
+async function exportAssetsWorkbook(rows, prefix, title) {
     const body = rows.map(exportRow);
-    downloadExcel(assetExportFilename(prefix), 'Asset Register', ASSET_EXPORT_COLUMNS, body);
+    const filename = assetExportFilename(prefix);
+    let done = false;
+    if (rows.length <= EXCEL_STYLED_ROW_LIMIT && await loadExportLibrary('excelPro')) {
+        try {
+            await downloadExcelBranded(filename, 'Asset Register', ASSET_EXPORT_COLUMNS, body, exportMeta(rows.length, title));
+            done = true;
+        } catch (err) {
+            console.error('Branded Excel failed, using the plain sheet', err);
+        }
+    }
+    if (!done) {
+        await loadExportLibrary('excel');
+        downloadExcel(filename, 'Asset Register', ASSET_EXPORT_COLUMNS, body);
+    }
     showToast('Exported ' + fmtListCount(rows.length) + (rows.length === 1 ? ' asset.' : ' assets.'), 'success');
 }
 
@@ -4172,7 +5093,7 @@ async function exportFromServer(params, prefix, emptyMessage) {
     try {
         showToast('Preparing Excel export…', 'info');
         // The rows and (first time only) the Excel library download at the same time
-        const [rows] = await Promise.all([fetchAssetsForExport(params), loadExportLibrary('excel')]);
+        const [rows] = await Promise.all([fetchAssetsForExport(params), loadExportLibrary('excelPro'), loadBrandLogo()]);
         if (!rows.length) {
             showToast(emptyMessage, 'warning');
             return false;
@@ -4181,7 +5102,7 @@ async function exportFromServer(params, prefix, emptyMessage) {
             showToast('Writing ' + fmtListCount(rows.length) + ' rows — this can take up to a minute…', 'info');
             await new Promise(resolve => setTimeout(resolve, 50)); // let the message paint first
         }
-        exportAssetsWorkbook(rows, prefix);
+        await exportAssetsWorkbook(rows, prefix, prefix === 'Asset_Register' ? 'IT Asset Register' : String(prefix).replace(/_/g, ' ') + ' Report');
         return true;
     } catch (err) {
         console.error(err);
@@ -4195,22 +5116,24 @@ async function exportFromServer(params, prefix, emptyMessage) {
 // Reports screen: exports every asset matching the current filters and search
 // (all pages, not just the one on screen) - what you filtered is what lands in the file.
 window.exportReportsToExcel = function () {
+    if (!canExport('reports')) { showToast("You don't have Export access for Reports.", 'error'); return; }
     const hasFilters = Object.values(reportsFilterParams()).some(Boolean);
-    return exportFromServer(reportsFilterParams(), 'Asset_Register',
+    return exportFromServer(Object.assign({ from: 'reports' }, reportsFilterParams()), 'Asset_Register',
         hasFilters ? 'No assets match the current filters — clear them and try again.' : 'There are no assets in the register yet.');
 };
 
 // The Export Data dialog: the whole register for the selected ownership scope
 window.exportData = async function (type) {
     if (type && type !== 'assets') return;
-    const ok = await exportFromServer({}, 'Asset_Register', 'There are no assets in this ownership scope to export.');
+    const ok = await exportFromServer({ from: 'reports' }, 'Asset_Register', 'There are no assets in this ownership scope to export.');
     if (ok && typeof closeExportModal === 'function') closeExportModal();
 };
 
 // KPI popup: every record behind the open card that matches its filters
 window.exportKpiData = function () {
     if (!kpiState.category) return;
-    return exportFromServer(kpiFilterParams(), (window.currentKpiCategory || 'Assets') + '_Assets',
+    if (!canExport('dashboard')) { showToast("You don't have Export access for the Dashboard.", 'error'); return; }
+    return exportFromServer(Object.assign({ from: 'dashboard' }, kpiFilterParams()), (window.currentKpiCategory || 'Assets') + '_Assets',
         'Nothing to export — no records match the current filters.');
 };
 
@@ -4221,9 +5144,10 @@ const PDF_MAX_ROWS = 3000;
 window.exportReportsToPDF = async function () {
     let data;
     try {
+        if (!canExport('reports')) { showToast("You don't have Export access for Reports.", 'error'); return; }
         showToast('Preparing PDF…', 'info');
         // PDF library + the rows, fetched at the same time
-        const [pdfReady, rows] = await Promise.all([loadExportLibrary('pdf'), fetchAssetsForExport(reportsFilterParams())]);
+        const [pdfReady, rows] = await Promise.all([loadExportLibrary('pdf'), fetchAssetsForExport(Object.assign({ from: 'reports' }, reportsFilterParams()))]);
         if (!pdfReady) {
             showToast('PDF library could not be loaded (check the internet connection). Use Export Excel instead.', 'error');
             return;
@@ -4245,32 +5169,68 @@ window.exportReportsToPDF = async function () {
     }
 
     const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: 'landscape' });
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const H = doc.internal.pageSize.getHeight();
+    const logo = await loadBrandLogo();
+    const meta = exportMeta(data.length, 'IT Asset Inventory Report');
+    const TOP = 34; // table starts under the header band on every page
 
-    doc.setFontSize(18);
-    doc.setTextColor(15, 23, 42);
-    doc.text("Asset Inventory Report", 14, 22);
+    // Header band (every page): logo left, title right, maroon rule, info line
+    const drawHeader = () => {
+        if (logo) {
+            const lw = 56;
+            doc.addImage(logo.dataUrl, 'PNG', 14, 9, lw, lw * logo.h / logo.w);
+        } else {
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.setTextColor(...BRAND.maroon);
+            doc.text('VIRTUOSO', 14, 16);
+        }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...BRAND.maroon);
+        doc.text(meta.title.toUpperCase(), W - 14, 13, { align: 'right' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...BRAND.mute);
+        doc.text(BRAND.company + '  ·  IT Asset Management', W - 14, 18.5, { align: 'right' });
+        doc.setDrawColor(...BRAND.maroon); doc.setLineWidth(0.8);
+        doc.line(14, 22.5, W - 14, 22.5);
+        doc.setFontSize(8.5); doc.setTextColor(...BRAND.mute);
+        doc.text(meta.info.replace(/ {3}\| {3}/g, '   ·   '), 14, 28.5);
+    };
+    // Footer (every page): company left, page x of y right, thin rule
+    const drawFooter = (page) => {
+        doc.setDrawColor(...BRAND.line); doc.setLineWidth(0.3);
+        doc.line(14, H - 11, W - 14, H - 11);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...BRAND.mute);
+        doc.text(BRAND.company + '  ·  Confidential - for internal use', 14, H - 6.5);
+        doc.text('Page ' + page + ' of {total}', W - 14, H - 6.5, { align: 'right' });
+    };
 
-    doc.setFontSize(11);
-    doc.setTextColor(100, 116, 139);
-    doc.text("Generated on: " + new Date().toLocaleString(), 14, 30);
-
-    // Same columns, same order as the Excel export - ASSET_EXPORT_COLUMNS is the
-    // single source - and the same yellow header band. Blanks stay blank.
+    // Same columns, same order as the Excel export - ASSET_EXPORT_COLUMNS is the single source
     const headers = [exportHeaders()];
     const body = data.map(item => exportRow(item).map(exportText));
+    const statusCol = ASSET_EXPORT_COLUMNS.findIndex(c => c.type === 'status');
+    const ownCol = ASSET_EXPORT_COLUMNS.findIndex(c => c.type === 'ownership');
+    const hexRgb = (argb) => [parseInt(argb.slice(2, 4), 16), parseInt(argb.slice(4, 6), 16), parseInt(argb.slice(6, 8), 16)];
 
     doc.autoTable({
         head: headers,
         body: body,
-        startY: 35,
+        startY: TOP,
+        margin: { top: TOP, left: 14, right: 14, bottom: 15 },
         theme: 'grid',
-        styles: { fontSize: 8, cellPadding: 2.5, textColor: [31, 41, 55], valign: 'middle' },
-        headStyles: { fillColor: [255, 212, 0], textColor: [31, 41, 55], fontStyle: 'bold', halign: 'center' },
-        alternateRowStyles: { fillColor: [255, 251, 234] },
-        columnStyles: { 0: { fontStyle: 'bold' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 7: { halign: 'center' }, 11: { halign: 'center', fontStyle: 'bold' }, 12: { halign: 'right' } },
-        margin: { top: 35 }
+        styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 2.2, textColor: BRAND.ink, valign: 'middle', lineColor: BRAND.line, lineWidth: 0.2, overflow: 'linebreak' },
+        headStyles: { fillColor: BRAND.maroon, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', lineColor: [143, 42, 58] },
+        alternateRowStyles: { fillColor: BRAND.rose },
+        columnStyles: { 0: { fontStyle: 'bold', textColor: BRAND.maroon }, 4: { halign: 'center' }, 5: { halign: 'center' }, 7: { halign: 'center' }, 11: { halign: 'center', fontStyle: 'bold' }, 12: { halign: 'right' } },
+        didParseCell: (d) => {
+            if (d.section !== 'body') return;
+            if (d.column.index === statusCol) {
+                const tone = XL_STATUS_COLORS[String(d.cell.raw || '').trim().toLowerCase()];
+                if (tone) { d.cell.styles.textColor = hexRgb(tone); d.cell.styles.fontStyle = 'bold'; }
+            }
+            if (d.column.index === ownCol) d.cell.styles.textColor = d.cell.raw === 'Rental' ? [194, 65, 12] : [29, 78, 216];
+        },
+        didDrawPage: (d) => { drawHeader(); drawFooter(d.pageNumber); }
     });
+    if (typeof doc.putTotalPages === 'function') doc.putTotalPages('{total}');
 
     const filename = 'Asset_Report_' + new Date().toISOString().split('T')[0] + '.pdf';
     doc.save(filename);
@@ -4282,6 +5242,7 @@ window.exportReportsToPDF = async function () {
 // =======================================================
 function openUserManagementModal() {
     const modal = document.getElementById('user-management-modal');
+    fillRoleSelect();
     if (modal) {
         modal.style.display = 'flex';
         // Trigger opacity transition
@@ -4296,6 +5257,7 @@ function closeUserManagementModal() {
         setTimeout(() => {
             modal.style.display = 'none';
             document.getElementById('internal-register-form').reset();
+            syncRegAccess();
         }, 300);
     }
 }

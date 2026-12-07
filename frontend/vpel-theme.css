@@ -718,3 +718,170 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--vm-700); }
     text-transform: none;
     color: #161616;
 }
+
+/* ============================================================
+   CLEAR ALL DATA, ROLES & ACCESS (Dec 2026)
+   ============================================================ */
+.danger-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 34px; padding: 7px 16px; font: inherit; font-size: 12.5px; font-weight: 600;
+    color: #b91c1c; background: #fff; border: 1px solid #fecaca; border-radius: 8px; cursor: pointer;
+    transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.danger-btn:hover { color: #fff; background: #b91c1c; border-color: #b91c1c; box-shadow: 0 8px 18px -10px rgba(185, 28, 28, .6); }
+.danger-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(185, 28, 28, .25); }
+.danger-btn.btn-sm { min-height: 30px; padding: 5px 12px; font-size: 12px; }
+.danger-btn[hidden] { display: none !important; }
+.modal-footer .footer-left { margin-right: auto; }
+
+.check-row.danger, .perm-grid .check-row.danger { color: #b91c1c !important; font-weight: 600; }
+
+/* Role pop-up: rename field, move a user to another role */
+.role-name-group { margin-bottom: 14px; }
+.role-name-group[hidden], #int-reg-access-group[hidden] { display: none; }
+.role-move.form-control { width: auto; min-width: 120px; height: 30px; padding: 2px 8px; font-size: 12px; }
+#int-reg-perms { margin-top: 10px; }
+#int-reg-perms.is-locked { opacity: .55; }
+.reg-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 600px) { .reg-mode { grid-template-columns: 1fr; } }
+.card-panel-header #add-role-btn[hidden] { display: none; }
+
+
+/* Role pop-up: add a user straight into the role */
+.role-add-user { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin: 4px 0 4px; }
+.role-add-user .form-control { height: 34px; }
+.role-add-user .primary-btn { white-space: nowrap; }
+.role-add-hint { margin: 0 0 12px; }
+.check-row.danger i { margin-right: 4px; }
+@media (max-width: 640px) { .role-add-user { grid-template-columns: 1fr; } }
+
+/* Role pop-up: delete a user */
+.user-del-btn {
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 6px;
+    font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    color: #b91c1c; background: #fff; border: 1px solid #fecaca; transition: .2s;
+}
+.user-del-btn:hover { color: #fff; background: #7f1d1d; border-color: #7f1d1d; }
+.user-del-btn:disabled { opacity: .6; cursor: wait; }
+
+/* Asset Master: Remark spans the whole row */
+.remark-group { grid-column: 1 / -1; }
+
+/* ============================================================
+   NOTIFICATIONS (top menu badge + page), Super Admin only
+   ============================================================ */
+.hdr-nav .nav-links li a.nav-notif { position: relative; }
+.notif-badge {
+    min-width: 19px; height: 19px; padding: 0 5px; margin-left: 2px;
+    display: inline-grid; place-items: center; border-radius: 999px;
+    font-size: 11px; font-weight: 800; line-height: 1; color: #fff; background: #dc2626;
+    box-shadow: 0 0 0 2px #fff; animation: notifPop .3s ease;
+}
+.notif-badge[hidden] { display: none !important; }
+@keyframes notifPop { from { transform: scale(.4); } to { transform: scale(1); } }
+
+.nt-head { flex-wrap: wrap; gap: 10px 18px; }
+.nt-filter { display: inline-flex; gap: 6px; padding: 4px; border-radius: 10px; background: #f6eef0; }
+.nt-chip { border: 0; padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: #6b5a5f; background: transparent; cursor: pointer; }
+.nt-chip b { margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: rgba(74, 10, 20, .08); }
+.nt-chip.is-active { color: #fff; background: var(--vm-800, #7f1626); }
+.nt-chip.is-active b { background: rgba(255, 255, 255, .25); }
+.nt-sub { margin: 0; }
+
+.nt-list { list-style: none; margin: 0; padding: 0; }
+.nt-item { display: flex; align-items: flex-start; gap: 14px; padding: 16px 22px; border-top: 1px solid var(--vm-line, #eee); background: #fff; transition: background .15s ease; }
+.nt-item:first-child { border-top: 0; }
+.nt-item.is-unread { background: #fdf4f6; box-shadow: inset 3px 0 0 #b91c1c; }
+.nt-item:hover { background: #fbf6f7; }
+.nt-ico { flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: #7f1626; background: #fbeef1; }
+.nt-item.is-unread .nt-ico { color: #fff; background: #b91c1c; }
+.nt-body { flex: 1; min-width: 0; }
+.nt-title { font-size: 14px; color: #0f172a; }
+.nt-role { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #475569; background: #f1f5f9; }
+.nt-tag { color: #7f1626; }
+.nt-info { margin-top: 2px; font-size: 12.5px; color: #64748b; }
+.nt-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; }
+.nt-change > i { color: #94a3b8; font-size: 12px; }
+.nt-old, .nt-new { padding: 4px 10px; border-radius: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.nt-old { color: #64748b; background: #f1f5f9; text-decoration: line-through; text-decoration-color: rgba(100, 116, 139, .5); }
+.nt-new { color: #14532d; background: #ecfdf3; font-weight: 600; }
+.nt-change q { quotes: none; }
+.nt-change em { font-style: italic; opacity: .75; }
+.nt-time { margin-top: 8px; font-size: 12px; color: #94a3b8; }
+.nt-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.nt-empty { padding: 40px 20px; text-align: center; color: #94a3b8; font-size: 14px; }
+.nt-empty i { font-size: 26px; margin-bottom: 8px; }
+.nt-more { padding: 14px; text-align: center; border-top: 1px solid var(--vm-line, #eee); }
+.nt-more[hidden] { display: none; }
+@media (max-width: 700px) {
+    .nt-item { flex-wrap: wrap; padding: 14px; }
+    .nt-actions { width: 100%; justify-content: flex-end; }
+}
+
+/* Reports: Edit Remark pop-up */
+.re-textarea { width: 100%; min-height: 96px; resize: vertical; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.5; }
+
+/* ============================================================
+   MENU BAR - tabs on the LEFT, everything else in one group on the RIGHT
+   (All/VPEL/Rental | search | user | Log out), all the same height, on one
+   line on every PC / laptop screen. Narrower screens tighten step by step.
+   ============================================================ */
+@media (min-width: 981px) {
+    .main-content > .hdr-nav { gap: 12px; justify-content: space-between; }
+    .hdr-nav .sidebar-nav { flex: 0 1 auto; }
+    .hdr-nav-right { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: 0 1 auto; min-width: 0; }
+    .hdr-nav-right .company-switcher { flex: none; height: 36px; margin: 0; align-items: center; }
+    .hdr-nav-right .search-bar { flex: 0 1 250px; min-width: 150px; height: 36px; margin: 0; }
+    .hdr-nav-right .hdr-nav-user { flex: none; height: 36px; margin: 0; padding-left: 12px; border-left: 1px solid var(--vm-line); }
+    .hdr-nav-right .hdr-nav-logout { flex: none; height: 36px; margin: 0; }
+}
+@media (min-width: 981px) and (max-width: 1799px) {
+    .main-content > .hdr-nav { padding: 0 14px; gap: 8px; }
+    .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li.active a { padding: 0 10px !important; gap: 6px !important; }
+    .hdr-nav .nav-sep { margin: 0 2px; }
+    .hdr-nav-right { gap: 8px; }
+    .hdr-nav .switcher-btn { padding: 0 9px; gap: 5px; }
+    .hdr-nav-right .search-bar { flex-basis: 200px; min-width: 130px; }
+    .hdr-nav .kbd-chip { display: none; }
+    .hdr-nav-user .user-info { display: none; }
+    .hdr-nav-right .hdr-nav-user { padding-left: 8px; }
+    .hdr-nav-right .hdr-nav-logout { padding: 0 10px; }
+}
+@media (min-width: 981px) and (max-width: 1599px) {
+    .hdr-nav-logout span { display: none; }
+    .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li.active a { padding: 0 8px !important; }
+    .hdr-nav-right .search-bar { flex-basis: 170px; }
+}
+@media (min-width: 981px) and (max-width: 1299px) {
+    .hdr-nav .nav-links li a i.nav-ico { display: none; }
+    .hdr-nav .switcher-count { display: none; }
+}
+@media (max-width: 980px) {
+    .hdr-nav-right { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: 1 1 100%; min-width: 0; }
+}
+
+/* Menu bar: the tabs spread evenly over the left side, so there is no empty gap
+   between the last tab and the All / VPEL / Rental group */
+@media (min-width: 981px) {
+    .main-content > .hdr-nav { justify-content: flex-start; }
+    .hdr-nav .sidebar-nav { flex: 1 1 auto; justify-content: space-between; }
+    .hdr-nav .nav-links { flex: 1 1 auto; justify-content: space-around; }
+    .hdr-nav .nav-links li { flex: 1 1 auto; display: flex; justify-content: center; }
+    .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li a,
+    .sidebar-collapsed .hdr-nav .nav-links li.active a { width: 100%; }
+    .hdr-nav-right { margin-left: 0; }
+}
+@media (min-width: 981px) {
+    .hdr-nav .nav-links li a { justify-content: center !important; }
+    .hdr-nav .nav-label { flex: none !important; width: auto !important; }
+    .hdr-nav .notif-badge { flex: none; }
+}
+
+/* Settings -> Login users: Set Temporary Password + Delete side by side */
+#login-users-table td.actions-col { white-space: nowrap; }
+#login-users-table td.actions-col .danger-btn { margin-left: 6px; }

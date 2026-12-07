@@ -16,18 +16,30 @@
       "dest": "/backend/server.js"
     },
     {
-      "src": "/(.*\\.(?:css|js|png|jpg|jpeg|webp|svg|ico|mp3|woff2?))",
+      "src": "/.*\\.html?",
+      "status": 302,
+      "headers": { "Location": "/" }
+    },
+    {
+      "src": "/",
+      "has": [{ "type": "cookie", "key": "itasset_app", "value": "1" }],
+      "headers": { "cache-control": "no-cache", "vary": "Cookie" },
+      "dest": "/frontend/index.html"
+    },
+    {
+      "src": "/",
+      "headers": { "cache-control": "no-cache", "vary": "Cookie" },
+      "dest": "/frontend/auth.html"
+    },
+    {
+      "src": "/(.*\\.(?:css|js|png|jpg|jpeg|webp|svg|ico|mp3|mp4|woff2?))",
       "headers": { "cache-control": "public, max-age=604800" },
-      "continue": true
-    },
-    {
-      "src": "/(.*\\.html)?",
-      "headers": { "cache-control": "no-cache" },
-      "continue": true
-    },
-    {
-      "src": "/(.*)",
       "dest": "/frontend/$1"
+    },
+    {
+      "src": "/.*",
+      "status": 302,
+      "headers": { "Location": "/" }
     }
   ],
   "env": {

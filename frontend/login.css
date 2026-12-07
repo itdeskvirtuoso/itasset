@@ -96,42 +96,6 @@
 .vl-panel .auth-logo { justify-content: center; margin: 0 0 30px; }
 .vl-panel .auth-logo img { height: 44px; }
 .vl-panel #auth-subtitle { font-size: 30px; font-weight: 800; line-height: 1.15; color: #0f172a; }
-.vl-panel .typewriter-container { justify-content: flex-start; margin-top: 6px; }
-.vl-panel .typewriter-text { font-size: 14px; color: #64748b; }
-.vl-panel .typewriter-cursor { background: #680512; }
-
-/* Welcome -> Sign in -> Dashboard */
-.vl-panel .auth-steps { justify-content: flex-start; margin: 0 0 24px; font-size: 12px; color: #94a3b8; }
-.vl-panel .auth-steps span { width: 22px; height: 22px; font-size: 11px; background: #f8f1f2; color: #680512; }
-.vl-panel .auth-steps li.is-current { color: #0f172a; }
-.vl-panel .auth-steps li.is-current span { background: #680512; color: #fff; box-shadow: 0 0 0 4px rgba(104, 5, 18, .12); }
-.vl-panel .auth-steps li.is-done + li::before { background: linear-gradient(90deg, #22c55e, #680512); }
-
-/* slide to login */
-.vl-panel .slide-container {
-    height: 54px;
-    border-radius: 12px;
-    background: #fbf3f5;
-    border: 1px solid #eedde1;
-    box-shadow: inset 0 1px 3px rgba(74, 10, 20, .08);
-}
-.vl-panel .slide-text {
-    font-size: 15px;
-    background: linear-gradient(90deg, #680512 0%, #e8a0ab 50%, #680512 100%);
-    background-size: 200% auto;
-    -webkit-background-clip: text;
-    background-clip: text;
-}
-.vl-panel .slide-fill { border-radius: 12px; background: linear-gradient(90deg, #12060a, #680512); }
-.vl-panel .slide-thumb {
-    width: 44px; height: 44px; border-radius: 9px;
-    color: #fff; background: #12060a;
-    box-shadow: 0 0 0 3px rgba(232, 160, 171, .25), 0 8px 18px rgba(104, 5, 18, .35);
-}
-.vl-panel .slide-thumb:hover,
-.vl-panel .slide-thumb:focus-visible { background: #680512; box-shadow: 0 0 0 4px rgba(104, 5, 18, .18), 0 8px 18px rgba(104, 5, 18, .35); }
-.vl-panel .auth-hint { margin-top: 26px; font-size: 12px; color: #94a3b8; }
-.vl-panel .auth-hint i { color: #680512; }
 
 /* username / password */
 .vl-panel .auth-form .form-group,
@@ -207,10 +171,6 @@
 .vl-panel .auth-success-bar { background: #f6e6ea; }
 .vl-panel .auth-success-bar::after { background: linear-gradient(90deg, #680512, #e8a0ab); }
 
-.vl-back { display: block; margin-top: 26px; text-align: center; font-size: 13px; font-weight: 600; color: #680512; text-decoration: none; }
-.vl-back:hover { text-decoration: underline; }
-.vl-back i { margin-right: 4px; }
-
 /* Set New Password pop-up: maroon accents */
 .np-dialog { border-radius: 16px; }
 .np-icon { background: #fbf3f5 !important; color: #680512 !important; }
@@ -232,4 +192,129 @@
 @media (prefers-reduced-motion: reduce) {
     .vl-photo .hs-slides i { animation: none; transform: none; }
     .vl-photo .hs-slides i:first-child { opacity: 1; }
+}
+
+/* Bigger text on the sign-in page (Dec 2026): the form and brand panel scale up together */
+.vl-brand .vl-sub { font-size: 17px; }
+.vl-brand .vl-eyebrow { font-size: 13px; }
+.np-dialog { zoom: 1.08; }
+
+/* ============================================================
+   RIGHT SIDE (Dec 2026 redesign): soft maroon-tinted panel with a
+   centred white card - logo, chip, heading, form, help line - then
+   three security points and the company line under the card.
+   ============================================================ */
+.vl-panel {
+    position: relative;
+    flex-direction: column;
+    padding: 32px 28px;
+    background:
+        radial-gradient(60% 45% at 100% 0%, rgba(232, 160, 171, .22), transparent 70%),
+        radial-gradient(55% 40% at 0% 100%, rgba(104, 5, 18, .07), transparent 70%),
+        linear-gradient(180deg, #fdf8f9 0%, #f8f1f3 100%);
+}
+.vl-form-wrap { width: min(460px, 100%); display: flex; flex-direction: column; align-items: stretch; }
+
+.vl-panel .auth-card.vl-card {
+    padding: 38px 40px 30px;
+    background: #fff;
+    border: 1px solid #f0e3e6;
+    border-radius: 22px;
+    box-shadow: 0 1px 2px rgba(20, 7, 11, .04), 0 24px 60px -24px rgba(74, 10, 20, .28);
+}
+.vl-panel .auth-header { text-align: center; margin-bottom: 26px; }
+.vl-panel .auth-logo { display: flex; justify-content: center; margin: 0 0 18px; }
+.vl-panel .auth-logo img { height: 40px; width: auto; }
+.vl-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: #680512; background: #fbeef1; border: 1px solid #f3dbe0;
+}
+.vl-chip i { font-size: 12px; }
+.vl-heading { margin: 18px 0 6px; font-size: 30px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; color: #14070b; }
+.vl-panel #auth-subtitle { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.5; color: #64748b; }
+
+.vl-panel .auth-form .form-group { margin-bottom: 18px; }
+.vl-panel .auth-form label { font-size: 14px; margin-bottom: 8px; }
+.vl-panel .input-with-icon input { font-size: 15.5px !important; padding-top: 14px !important; padding-bottom: 14px !important; background: #fcfafb; }
+.vl-panel .input-with-icon input:focus { background: #fff; }
+.vl-panel .auth-actions { margin-top: 24px; }
+.vl-panel .auth-actions .primary-btn { flex: 1; min-height: 52px; font-size: 16px; gap: 10px; }
+
+.vl-help {
+    display: flex; align-items: flex-start; gap: 9px;
+    margin: 20px 0 0; padding: 12px 14px; border-radius: 12px;
+    font-size: 13.5px; line-height: 1.5; color: #475569; background: #f8fafc; border: 1px solid #eef2f6;
+}
+.vl-help i { margin-top: 3px; color: #680512; }
+
+/* signed in */
+.vl-panel .auth-success { text-align: center; padding: 8px 0 4px; }
+.vl-success-ico {
+    display: inline-grid; place-items: center; width: 58px; height: 58px; margin-bottom: 14px;
+    border-radius: 50%; font-size: 24px; color: #fff; background: #15803d;
+    box-shadow: 0 0 0 8px rgba(21, 128, 61, .12);
+}
+.vl-panel .auth-success h2 { font-size: 22px; }
+.vl-panel .auth-success p { color: #64748b; }
+
+.vl-trust {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px;
+    margin: 22px 0 0; padding: 0; list-style: none;
+    font-size: 13px; font-weight: 600; color: #6b5a5f;
+}
+.vl-trust li { display: inline-flex; align-items: center; gap: 7px; }
+.vl-trust i { color: #680512; }
+.vl-copy { margin: 12px 0 0; text-align: center; font-size: 12px; color: #a1939a; }
+
+@media (min-width: 861px) and (max-height: 760px) {
+    .vl-panel .auth-card.vl-card { padding: 28px 34px 24px; }
+    .vl-panel .auth-header { margin-bottom: 18px; }
+    .vl-heading { font-size: 26px; margin-top: 12px; }
+    .vl-help { margin-top: 14px; }
+    .vl-trust { margin-top: 14px; }
+}
+@media (max-width: 860px) {
+    .vl-panel { padding: 28px 16px 36px; }
+    .vl-panel .auth-card.vl-card { padding: 28px 22px 22px; border-radius: 18px; }
+}
+@media (min-width: 1600px) {
+    .vl-form-wrap { width: min(520px, 100%); }
+    .vl-panel .auth-card.vl-card { padding: 44px 48px 34px; }
+    .vl-heading { font-size: 34px; }
+}
+@media (max-width: 480px) {
+    .vl-panel .auth-logo img { height: 28px; }
+    .vl-heading { font-size: 26px; }
+}
+
+/* ---------- always fits one screen (PC / laptop) ----------
+   Shorter screens get a tighter card; auth.js fitLoginCard() then scales the
+   card down a little more if it still does not fit, so nothing is ever cut off. */
+@media (min-width: 861px) {
+    .vl-panel { justify-content: center; overflow: hidden; }
+    .vl-form-wrap { transform-origin: center center; }
+}
+@media (min-width: 861px) and (max-height: 700px) {
+    .vl-panel { padding: 16px 24px; }
+    .vl-panel .auth-card.vl-card { padding: 22px 30px 18px; border-radius: 18px; }
+    .vl-panel .auth-logo { margin-bottom: 10px; }
+    .vl-panel .auth-logo img { height: 30px; }
+    .vl-chip { padding: 4px 12px; font-size: 11px; }
+    .vl-heading { margin: 10px 0 4px; font-size: 24px; }
+    .vl-panel #auth-subtitle { font-size: 14px; }
+    .vl-panel .auth-header { margin-bottom: 14px; }
+    .vl-panel .auth-form .form-group { margin-bottom: 12px; }
+    .vl-panel .auth-form label { margin-bottom: 5px; font-size: 13px; }
+    .vl-panel .input-with-icon input { padding-top: 10px !important; padding-bottom: 10px !important; font-size: 15px !important; }
+    .vl-panel .auth-actions { margin-top: 16px; }
+    .vl-panel .auth-actions .primary-btn { min-height: 44px; }
+    .vl-help { margin-top: 12px; padding: 9px 12px; font-size: 12.5px; }
+    .vl-trust { margin-top: 10px; font-size: 12px; }
+    .vl-copy { margin-top: 6px; font-size: 11px; }
+}
+@media (min-width: 861px) and (max-height: 600px) {
+    .vl-chip, .vl-copy { display: none; }
+    .vl-heading { margin-top: 4px; }
 }

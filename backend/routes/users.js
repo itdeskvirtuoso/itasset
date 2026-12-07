@@ -2,17 +2,13 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const Role = require('../models/Role');
 const auth = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/roleCheck');
 const bcrypt = require('bcryptjs');
 const { sendError, passwordProblem, generateTempPassword } = require('../utils/security');
-const { cleanPermissions } = require('../utils/permissions');
+const { cleanPermissions, permList } = require('../utils/permissions');
 const { endSessions, logActivity } = require('../utils/audit');
-const PERMISSION_NAMES = {
-  'index.html': 'Dashboard', 'assets.html': 'Asset Master (Add)', edit_asset: 'Edit Asset', delete_asset: 'Delete Asset',
-  'warranty.html': 'Warranty Mgmt', 'reports.html': 'Reports', 'settings.html': 'Settings'
-};
-const permList = (list) => (list || []).map((p) => PERMISSION_NAMES[p] || p).join(', ');
 
 const TEMP_PASSWORD_HOURS = 24; // a temporary password must be replaced within 24 hours
 
@@ -122,6 +118,30 @@ router.put('/:id/access', async (req, res) => {
     res.json({ _id: user._id, username: user.username, customAccess: user.customAccess, permissions: user.permissions });
   } catch (err) {
     sendError(res, err, 'users/access');
+  }
+});
+
+// @route   PUT /api/users/:id/role   { role }
+// @desc    Move a user to another role (Super Admin or any role from Settings -> Roles)
+// @access  Private (Super Admin only)
+router.put('/:id/role', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid user id.' });
+    const role = typeof req.body.role === 'string' ? req.body.role.trim() : '';
+    if (role !== 'Super Admin' && !(await Role.exists({ name: role }))) return res.status(400).json({ message: 'Invalid role selected.' });
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.role === role) return res.json({ _id: user._id, username: user.username, role: user.role });
+    if (req.params.id === req.user.id) return res.status(400).json({ message: 'You cannot change your own role.' });
+    if (await protectsLastAdmin(user)) return res.status(400).json({ message: 'This is the last active Super Admin; its role cannot change.' });
+    const before = user.role;
+    user.role = role;
+    if (role === 'Super Admin') { user.customAccess = false; user.permissions = []; }
+    await user.save();
+    logActivity(req, 'user.role', user.username, `Role: ${before} → ${role}`);
+    res.json({ _id: user._id, username: user.username, role: user.role });
+  } catch (err) {
+    sendError(res, err, 'users/role');
   }
 });
 

@@ -24,12 +24,8 @@
         const v = document.getElementById('hsVideo');
         if (v) v.pause();
         safeSet(AFTER_LOGIN_KEY, PAGES.includes(hash) ? hash : '');
-        const thumb = document.getElementById('slide-thumb');
         const user = document.getElementById('login-username');
-        setTimeout(() => {
-            if (user && !user.closest('[hidden]')) user.focus();
-            else if (thumb) thumb.focus();
-        }, 60);
+        setTimeout(() => { if (user && !user.closest('[hidden]')) user.focus(); }, 60);
     }
 
     // Sign-in -> back to the home page
@@ -52,12 +48,6 @@
         const head = document.getElementById('hsHead');
         const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         const visible = () => !root.hidden;
-
-        // Back to home from the sign-in screen
-        document.querySelectorAll('[data-hs-home]').forEach((a) => a.addEventListener('click', (e) => {
-            e.preventDefault();
-            vhShowStart();
-        }));
 
         /* ---- header: shadow on scroll, dropdowns, mobile menu ---- */
         root.addEventListener('scroll', () => { if (head) head.classList.toggle('is-scrolled', root.scrollTop > 10); }, { passive: true });

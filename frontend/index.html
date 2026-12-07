@@ -4,8 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
-    <title>IT Asset Management System</title>
-    <link rel="icon" type="image/png" href="favicon.png">
+    <title>VIRTUOSO | IT Asset Management</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
+    <link rel="icon" type="image/png" href="favicon.png?v=2">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
@@ -21,10 +23,10 @@
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Design system -->
-    <link rel="stylesheet" href="styles.css?v=39">
-    <link rel="stylesheet" href="components.css?v=63">
+    <link rel="stylesheet" href="styles.css?v=40">
+    <link rel="stylesheet" href="components.css?v=64">
     <!-- IO COUNT look: white + VIRTUOSO maroon, menu bar under the header -->
-    <link rel="stylesheet" href="vpel-theme.css?v=6">
+    <link rel="stylesheet" href="vpel-theme.css?v=16">
 </head>
 
 <body class="app-body">
@@ -107,9 +109,14 @@
                         <span class="nav-sep" aria-hidden="true"></span>
                         <ul class="nav-links" aria-label="Administration">
                             <li><a href="#settings"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></i><span
-                                        class="nav-label">Settings</span></a></li></ul>
+                                        class="nav-label">Settings</span></a></li>
+                            <!-- Super Admin only (the role filter hides it for everyone else): main.js NOTIFICATIONS -->
+                            <li style="display:none;"><a href="#notifications" class="nav-notif"><i class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></i><span
+                                        class="nav-label">Notifications</span><span class="notif-badge" id="notif-badge" hidden>0</span></a></li></ul>
                     </nav>
 
+                    <!-- RIGHT SIDE of the menu bar: scope, search, signed-in user, log out -->
+                    <div class="hdr-nav-right">
                     <div class="company-switcher" role="group" aria-label="Ownership scope">
                     <button class="switcher-btn active" onclick="setGlobalOwnership('All', this)">All <span
                             class="switcher-count" id="own-count-all">--</span></button>
@@ -139,6 +146,7 @@
                     <button type="button" class="hdr-nav-logout" onclick="confirmLogout()" title="Log out">
                         <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span>Log out</span>
                     </button>
+                    </div><!-- /hdr-nav-right -->
                 </div>
 
                 <div class="content-area">
@@ -594,6 +602,11 @@
                                                         <option value="Returned">Returned</option>
                                                     </select>
                                                 </div>
+                                                <div class="form-group remark-group">
+                                                    <label for="remark">Remark</label>
+                                                    <input type="text" id="remark" maxlength="500"
+                                                        placeholder="Any note about the asset (e.g. given with charger, screen scratch)">
+                                                </div>
                                             </div>
                                         </div>
 
@@ -712,11 +725,16 @@
                                             onclick="document.getElementById('import-file-input').click()">
                                             <i class="fa-solid fa-file-import"></i> Import Excel
                                         </button>
-                                        <button class="primary-btn" onclick="exportReportsToExcel()">
+                                        <button class="primary-btn" id="reports-export-excel" onclick="exportReportsToExcel()">
                                             <i class="fa-solid fa-file-excel"></i> Export Excel
                                         </button>
-                                        <button class="secondary-btn" onclick="exportReportsToPDF()">
+                                        <button class="secondary-btn" id="reports-export-pdf" onclick="exportReportsToPDF()">
                                             <i class="fa-solid fa-file-pdf" style="color: var(--red);"></i> Export PDF
+                                        </button>
+                                        <!-- Super Admin or "Clear All Data" access (main.js clearAssetData, server routes/data.js) -->
+                                        <button class="danger-btn" id="reports-clear-btn" onclick="clearAssetData()" hidden
+                                            title="Delete every asset in the open tab (All / VPEL / Rental)">
+                                            <i class="fa-solid fa-trash-can"></i> Clear All Data
                                         </button>
                                     </div>
                                 </div>
@@ -824,6 +842,33 @@
                         </div>
                     </div>
 
+                    <!-- ====== NOTIFICATIONS VIEW (Super Admin) ======
+                         When a manager / user changes an asset's Remark, a message lands here.
+                         main.js loadNotifications, server routes/notifications.js -->
+                    <div id="view-notifications" class="page-view" style="display:none;">
+                        <div class="dashboard">
+                            <div class="dashboard-header">
+                                <h1><i class="fa-solid fa-bell"></i> Notifications</h1>
+                                <div class="page-header-actions">
+                                    <button type="button" class="secondary-btn" id="nt-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                                    <button type="button" class="primary-btn" id="nt-read-all"><i class="fa-solid fa-check-double"></i> Mark all as read</button>
+                                    <button type="button" class="danger-btn" id="nt-clear"><i class="fa-solid fa-trash-can"></i> Clear all</button>
+                                </div>
+                            </div>
+                            <div class="card-panel">
+                                <div class="card-panel-header nt-head">
+                                    <div class="nt-filter" role="tablist" aria-label="Show">
+                                        <button type="button" class="nt-chip is-active" data-filter="all" role="tab" aria-selected="true">All <b id="nt-n-all">0</b></button>
+                                        <button type="button" class="nt-chip" data-filter="unread" role="tab" aria-selected="false">Unread <b id="nt-n-unread">0</b></button>
+                                    </div>
+                                    <span class="lh-sub nt-sub"><span class="live-dot"></span> Remark changes made by managers and users. Checks every 30 s · kept 90 days.</span>
+                                </div>
+                                <ul class="nt-list" id="nt-list"><li class="nt-empty">Loading…</li></ul>
+                                <div class="nt-more" id="nt-more" hidden><button type="button" class="secondary-btn btn-sm" id="nt-more-btn">Show older</button></div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- ====== SETTINGS VIEW ====== -->
                     <div id="view-settings" class="page-view" style="display:none;">
                         <div class="dashboard">
@@ -834,7 +879,7 @@
                                     <button class="secondary-btn" id="my-profile-btn" onclick="openProfileModal()"><i
                                             class="fa-solid fa-id-card"></i> My Profile</button>
                                     <button class="primary-btn" id="add-login-btn" onclick="openUserManagementModal()"><i
-                                            class="fa-solid fa-user-plus"></i> Add Login Access</button>
+                                            class="fa-solid fa-user-plus"></i> Add User</button>
                                 </div>
                             </div>
 
@@ -854,9 +899,11 @@
                             <div class="card-panel">
                                 <div class="card-panel-header">
                                     <h3><i class="fa-solid fa-user-lock"></i> Role-based access control (RBAC)</h3>
+                                    <button type="button" class="primary-btn btn-sm" id="add-role-btn" onclick="openNewRole()" hidden>
+                                        <i class="fa-solid fa-plus"></i> Add Role</button>
                                 </div>
                                 <div class="card-panel-body">
-                                    <p class="panel-desc">Select the permissions for each user role in the system.</p>
+                                    <p class="panel-desc">Select the permissions for each user role in the system. Click <i class="fa-solid fa-pen-to-square"></i> to rename a role (e.g. IT Dept) or change its access.</p>
                                 </div>
                                 <div class="card-panel-body flush">
                                     <div class="table-container">
@@ -925,12 +972,13 @@
                                     <div class="card-panel-header lh-head">
                                         <div>
                                             <h3><i class="fa-solid fa-shield-halved"></i> Login &amp; Logout Audit</h3>
-                                            <p class="lh-sub"><span class="live-dot"></span> Live — a user is <strong>Online</strong> while an open tab checks in every minute. Refreshes every 30 s.</p>
+                                            <p class="lh-sub"><span class="live-dot"></span> Live — a user is <strong>Online</strong> while an open tab checks in every minute. Refreshes every 30 s. Kept <strong>30 days</strong>, then deleted automatically.</p>
                                         </div>
                                         <div class="lh-head-actions">
                                             <span class="lh-updated" id="lh-updated">—</span>
                                             <button type="button" class="secondary-btn btn-sm" id="lh-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
                                             <button type="button" class="primary-btn btn-sm" id="lh-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                            <button type="button" class="danger-btn btn-sm" onclick="clearData('logins')"><i class="fa-solid fa-trash-can"></i> Clear All</button>
                                         </div>
                                     </div>
                                     <div class="filter-toolbar inventory-toolbar">
@@ -990,6 +1038,7 @@
                                             <span class="lh-updated" id="wh-updated">—</span>
                                             <button type="button" class="secondary-btn btn-sm" id="wh-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
                                             <button type="button" class="primary-btn btn-sm" id="wh-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                            <button type="button" class="danger-btn btn-sm" onclick="clearData('work')"><i class="fa-solid fa-trash-can"></i> Clear All</button>
                                         </div>
                                     </div>
                                     <div class="filter-toolbar inventory-toolbar">
@@ -1018,7 +1067,14 @@
                                                 <option value="user.block">Blocked</option>
                                                 <option value="user.unblock">Unblocked</option>
                                                 <option value="user.delete">Login removed</option>
-                                                <option value="role.update">Role permissions</option>
+                                                <option value="user.role">Role changed</option>
+                                                <option value="role.create">Role added</option>
+                                                <option value="role.update">Role permissions / rename</option>
+                                                <option value="role.delete">Role removed</option>
+                                            </optgroup>
+                                            <optgroup label="Database">
+                                                <option value="data.clear">Clear All Data</option>
+                                                <option value="notifications.clear">Notifications cleared</option>
                                             </optgroup>
                                         </select>
                                         <label class="lh-date">From <input type="date" id="wh-from" class="form-control"></label>
@@ -1059,9 +1115,9 @@
 
     <!-- User Management Modal -->
     <div id="user-management-modal" class="modal">
-        <div class="modal-content size-sm">
+        <div class="modal-content size-md">
             <div class="modal-header">
-                <h2><i class="fa-solid fa-user-shield"></i> User Management</h2>
+                <h2><i class="fa-solid fa-user-plus"></i> Add User &mdash; Role &amp; Access</h2>
                 <span class="close" onclick="closeUserManagementModal()">&times;</span>
             </div>
             <form id="internal-register-form">
@@ -1076,11 +1132,36 @@
                     </div>
                     <div class="form-group stacked">
                         <label><i class="fa-solid fa-users-gear"></i> Role</label>
+                        <!-- Filled from Settings -> Roles (main.js fillRoleSelect) -->
                         <select id="int-reg-role" required>
                             <option value="" disabled selected>Select user role</option>
                             <option value="Super Admin">Super Admin</option>
-                            <option value="Employee">Employee</option>
                         </select>
+                    </div>
+                    <!-- Access: the role's permissions, or this user's own (custom) list -->
+                    <div class="form-group stacked" id="int-reg-access-group" hidden>
+                        <label><i class="fa-solid fa-user-gear"></i> Access</label>
+                        <div class="ua-mode reg-mode" role="radiogroup" aria-label="Access type">
+                            <label class="ua-option"><input type="radio" name="int-reg-mode" value="role" checked>
+                                <span><strong>Same as role</strong><small id="int-reg-role-perms">Uses the role's permissions.</small></span></label>
+                            <label class="ua-option"><input type="radio" name="int-reg-mode" value="custom">
+                                <span><strong>Custom access</strong><small>Tick exactly what this user may open and do.</small></span></label>
+                        </div>
+                        <div class="checkbox-group perm-grid is-locked" id="int-reg-perms">
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="index.html" checked disabled> Dashboard</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="assets.html"> Asset Master (Add)</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="edit_asset"> Edit Asset</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="delete_asset"> Delete Asset</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="warranty.html"> Warranty Mgmt</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="reports.html"> Reports</label>
+                            <label class="check-row" title="May change the Remark of an asset in Reports (the admin gets a notification)"><input type="checkbox" class="reg-perm" value="edit_report"> Edit Report (Remark)</label>
+                            <label class="check-row" title="Export Excel button in the Dashboard card pop-ups"><input type="checkbox" class="reg-perm" value="export_dashboard"> Export Excel &mdash; Dashboard</label>
+                            <label class="check-row" title="Export Excel and Export PDF buttons in Reports"><input type="checkbox" class="reg-perm" value="export_reports"> Export Excel &mdash; Reports</label>
+                            <label class="check-row"><input type="checkbox" class="reg-perm" value="settings.html"> Settings</label>
+                            <label class="check-row danger" title="Delete every asset, VPEL and Rental (Reports - Clear Data)"><input type="checkbox" class="reg-perm" value="clear_data"> <i class="fa-solid fa-database"></i> Clear Data &mdash; All</label>
+                            <label class="check-row danger" title="Delete only VPEL assets (Reports - Clear Data)"><input type="checkbox" class="reg-perm" value="clear_vpel"> <i class="fa-solid fa-database"></i> Clear Data &mdash; VPEL</label>
+                            <label class="check-row danger" title="Delete only Rental assets (Reports - Clear Data)"><input type="checkbox" class="reg-perm" value="clear_rental"> <i class="fa-solid fa-database"></i> Clear Data &mdash; Rental</label>
+                        </div>
                     </div>
                     <div class="form-group stacked">
                         <label><i class="fa-solid fa-lock"></i> Password</label>
@@ -1141,7 +1222,7 @@
 
     <!-- Scripts -->
     <script src="app-shell.js?v=25"></script>
-    <script src="main.js?v=61"></script>
+    <script src="main.js?v=73"></script>
 
     <!-- KPI Click Modal -->
     <div id="kpi-modal" class="modal">
@@ -1201,7 +1282,7 @@
                             class="fa-solid fa-magnifying-glass"></i> Search</button>
                     <button onclick="clearKpiFilters()" class="secondary-btn btn-sm"><i
                             class="fa-solid fa-rotate-left"></i> Reset</button>
-                    <button onclick="exportKpiData()" class="primary-btn btn-sm btn-success"><i
+                    <button onclick="exportKpiData()" id="kpi-export-btn" class="primary-btn btn-sm btn-success"><i
                             class="fa-solid fa-file-excel"></i> Export Excel</button>
                 </div>
             </div>
@@ -1462,7 +1543,13 @@
                     <label class="check-row"><input type="checkbox" class="ua-perm" value="delete_asset"> Delete Asset</label>
                     <label class="check-row"><input type="checkbox" class="ua-perm" value="warranty.html"> Warranty Mgmt</label>
                     <label class="check-row"><input type="checkbox" class="ua-perm" value="reports.html"> Reports</label>
+                    <label class="check-row" title="May change the Remark of an asset in Reports (the admin gets a notification)"><input type="checkbox" class="ua-perm" value="edit_report"> Edit Report (Remark)</label>
+                    <label class="check-row" title="Export Excel button in the Dashboard card pop-ups"><input type="checkbox" class="ua-perm" value="export_dashboard"> Export Excel &mdash; Dashboard</label>
+                    <label class="check-row" title="Export Excel and Export PDF buttons in Reports"><input type="checkbox" class="ua-perm" value="export_reports"> Export Excel &mdash; Reports</label>
                     <label class="check-row"><input type="checkbox" class="ua-perm" value="settings.html"> Settings</label>
+                    <label class="check-row danger" title="Delete every asset, VPEL and Rental (Reports - Clear Data)"><input type="checkbox" class="ua-perm" value="clear_data"> <i class="fa-solid fa-database"></i> Clear Data &mdash; All</label>
+                    <label class="check-row danger" title="Delete only VPEL assets (Reports - Clear Data)"><input type="checkbox" class="ua-perm" value="clear_vpel"> <i class="fa-solid fa-database"></i> Clear Data &mdash; VPEL</label>
+                    <label class="check-row danger" title="Delete only Rental assets (Reports - Clear Data)"><input type="checkbox" class="ua-perm" value="clear_rental"> <i class="fa-solid fa-database"></i> Clear Data &mdash; Rental</label>
                 </div>
                 <p class="field-hint" id="ua-hint"></p>
             </div>
@@ -1490,6 +1577,70 @@
         </div>
     </div>
 
+    <!-- New Role (Settings -> Add Role): main.js openNewRole / saveNewRole -> POST /api/roles -->
+    <div id="new-role-modal" class="modal">
+        <div class="modal-content size-md">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h2><i class="fa-solid fa-user-shield"></i> Add Role</h2>
+                    <p>A role is a group of users with the same access, e.g. IT Dept, HR, Accounts.</p>
+                </div>
+                <span class="close" onclick="closeNewRole()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group stacked">
+                    <label for="new-role-name"><i class="fa-solid fa-tag"></i> Role name</label>
+                    <input type="text" id="new-role-name" maxlength="32" autocomplete="off" placeholder="e.g. IT Dept">
+                </div>
+                <h3 class="sub-heading"><i class="fa-solid fa-key"></i> Access</h3>
+                <div class="checkbox-group perm-grid">
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="index.html" checked disabled> Dashboard</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="assets.html"> Asset Master (Add)</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="edit_asset"> Edit Asset</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="delete_asset"> Delete Asset</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="warranty.html"> Warranty Mgmt</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="reports.html"> Reports</label>
+                    <label class="check-row" title="May change the Remark of an asset in Reports (the admin gets a notification)"><input type="checkbox" class="new-role-perm" value="edit_report"> Edit Report (Remark)</label>
+                    <label class="check-row" title="Export Excel button in the Dashboard card pop-ups"><input type="checkbox" class="new-role-perm" value="export_dashboard"> Export Excel &mdash; Dashboard</label>
+                    <label class="check-row" title="Export Excel and Export PDF buttons in Reports"><input type="checkbox" class="new-role-perm" value="export_reports"> Export Excel &mdash; Reports</label>
+                    <label class="check-row"><input type="checkbox" class="new-role-perm" value="settings.html"> Settings</label>
+                    <label class="check-row danger" title="Delete every asset, VPEL and Rental (Reports - Clear Data)"><input type="checkbox" class="new-role-perm" value="clear_data"> <i class="fa-solid fa-database"></i> Clear Data &mdash; All</label>
+                    <label class="check-row danger" title="Delete only VPEL assets (Reports - Clear Data)"><input type="checkbox" class="new-role-perm" value="clear_vpel"> <i class="fa-solid fa-database"></i> Clear Data &mdash; VPEL</label>
+                    <label class="check-row danger" title="Delete only Rental assets (Reports - Clear Data)"><input type="checkbox" class="new-role-perm" value="clear_rental"> <i class="fa-solid fa-database"></i> Clear Data &mdash; Rental</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="secondary-btn" onclick="closeNewRole()">Cancel</button>
+                <button type="button" class="primary-btn" id="new-role-save" onclick="saveNewRole()"><i class="fa-solid fa-check"></i> Create Role</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Remark (Reports -> Edit, for users with only "Edit Report" access): main.js openRemarkEdit -->
+    <div id="remark-modal" class="modal">
+        <div class="modal-content size-sm">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h2><i class="fa-solid fa-pen-to-square"></i> Edit Remark &mdash; <span id="re-tag">—</span></h2>
+                    <p id="re-info"></p>
+                </div>
+                <span class="close" onclick="closeRemarkEdit()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="form-group stacked">
+                    <label for="re-remark">Remark</label>
+                    <textarea id="re-remark" rows="4" maxlength="500" class="form-control re-textarea"
+                        placeholder="Any note about the asset (e.g. given with charger, screen scratch)"></textarea>
+                </div>
+                <p class="field-hint" id="re-note"><i class="fa-solid fa-bell"></i> The admin gets a notification when you change the remark.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="secondary-btn" onclick="closeRemarkEdit()">Cancel</button>
+                <button type="button" class="primary-btn" id="re-save" onclick="saveRemarkEdit()"><i class="fa-solid fa-save"></i> Save Remark</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Role Edit Modal -->
     <div id="role-edit-modal" class="modal aurora-modal">
         <div class="modal-content size-lg">
@@ -1501,6 +1652,13 @@
             </div>
 
             <div class="modal-body">
+                <!-- Role name: type a new one to rename (e.g. Employee -> IT Dept); its users move with it -->
+                <div class="form-group stacked role-name-group" id="role-name-group">
+                    <label for="role-name-input"><i class="fa-solid fa-tag"></i> Role name</label>
+                    <input type="text" id="role-name-input" maxlength="32" autocomplete="off" placeholder="e.g. IT Dept">
+                    <small class="field-hint">2–32 characters. Renaming moves every user of this role to the new name.</small>
+                </div>
+                <h3 class="sub-heading"><i class="fa-solid fa-key"></i> Access</h3>
                 <div class="checkbox-group perm-grid">
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="index.html">
                         Dashboard</label>
@@ -1514,8 +1672,17 @@
                         Warranty Mgmt</label>
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="reports.html">
                         Reports</label>
+                    <label class="check-row" title="May change the Remark of an asset in Reports (the admin gets a notification)"><input type="checkbox" class="perm-checkbox" value="edit_report">
+                        Edit Report (Remark)</label>
+                    <label class="check-row" title="Export Excel button in the Dashboard card pop-ups"><input type="checkbox" class="perm-checkbox" value="export_dashboard">
+                        Export Excel &mdash; Dashboard</label>
+                    <label class="check-row" title="Export Excel and Export PDF buttons in Reports"><input type="checkbox" class="perm-checkbox" value="export_reports">
+                        Export Excel &mdash; Reports</label>
                     <label class="check-row"><input type="checkbox" class="perm-checkbox" value="settings.html">
                         Settings</label>
+                    <label class="check-row danger" title="Delete every asset, VPEL and Rental (Reports - Clear Data)"><input type="checkbox" class="perm-checkbox" value="clear_data"> <i class="fa-solid fa-database"></i> Clear Data &mdash; All</label>
+                    <label class="check-row danger" title="Delete only VPEL assets (Reports - Clear Data)"><input type="checkbox" class="perm-checkbox" value="clear_vpel"> <i class="fa-solid fa-database"></i> Clear Data &mdash; VPEL</label>
+                    <label class="check-row danger" title="Delete only Rental assets (Reports - Clear Data)"><input type="checkbox" class="perm-checkbox" value="clear_rental"> <i class="fa-solid fa-database"></i> Clear Data &mdash; Rental</label>
                 </div>
 
                 <h3 class="sub-heading">
@@ -1524,12 +1691,15 @@
                 <div id="role-users-list" class="role-users-list">
                     <!-- Populated dynamically -->
                 </div>
+
             </div>
 
             <div class="modal-footer">
+                <button type="button" class="danger-btn footer-left" id="delete-role-btn" onclick="deleteRole()" hidden><i
+                        class="fa-solid fa-trash-can"></i> Remove Role</button>
                 <button type="button" class="secondary-btn" onclick="cancelRoleEdit()">Cancel</button>
                 <button type="button" class="primary-btn" id="save-role-perms-btn" onclick="saveRolePermissions()"><i
-                        class="fa-solid fa-save"></i> Save Permissions</button>
+                        class="fa-solid fa-save"></i> Save Role</button>
             </div>
         </div>
     </div>

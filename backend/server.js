@@ -62,14 +62,29 @@ app.use((req, res, next) => {
 const Role = require('./models/Role');
 const User = require('./models/User');
 
+const LoginSession = require('./models/LoginSession');
+const { keepLoginHistoryDays } = require('./utils/audit');
+
 async function seedDefaults() {
   const roleCount = await Role.countDocuments();
   if (roleCount === 0) {
     await Role.insertMany([
       { name: 'Super Admin', permissions: ['*'] },
-      { name: 'Employee', permissions: ['index.html'] }
+      { name: 'IT Dept', permissions: ['index.html'] }
     ]);
   }
+
+  // One-time: the old "Employee" role is now called "IT Dept" (its users move with it).
+  // Renaming it back or to anything else is done in Settings -> Roles -> edit.
+  if (await Role.exists({ name: 'Employee' }) && !(await Role.exists({ name: 'IT Dept' }))) {
+    await Role.updateOne({ name: 'Employee' }, { $set: { name: 'IT Dept' } });
+    const moved = await User.updateMany({ role: 'Employee' }, { $set: { role: 'IT Dept' } });
+    console.log(`✅ Role "Employee" renamed to "IT Dept" (${moved.modifiedCount || 0} users).`);
+  }
+
+  // Login History is kept 30 days: MongoDB deletes older rows by itself (TTL index).
+  // An existing index from the old 180-day setting is changed in place.
+  keepLoginHistoryDays(LoginSession).catch((err) => console.error('Login History 30-day cleanup:', err.message));
 
   // A first Super Admin is only created when the database has none and an initial password
   // is supplied through the environment. No password is ever written in the code.
@@ -166,6 +181,8 @@ const roleRoutes = require('./routes/roles');
 const userRoutes = require('./routes/users');
 const profileRoutes = require('./routes/profile');
 const auditRoutes = require('./routes/audit');
+const dataRoutes = require('./routes/data');
+const notificationRoutes = require('./routes/notifications');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/assets', assetRoutes);
@@ -173,18 +190,42 @@ app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/data', dataRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Unknown API paths get a JSON 404 instead of the SPA's index.html
 app.use('/api', (req, res) => {
   res.status(404).json({ message: 'API route not found' });
 });
 
-// Serve frontend static files.
+// ---- CLEAN ADDRESS BAR (security) ----
+// The address bar only ever shows the site itself: http://localhost:5000/ or https://<domain>/.
+// No auth.html, index.html or #page. "/" sends the dashboard when the browser has the
+// itasset_app cookie (set by the page after a good sign-in, removed at logout), otherwise
+// the home / sign-in page. The cookie only picks the page: every API call still needs a
+// valid sign-in token, so a hand-made cookie shows an empty dashboard that sends you back.
+const FRONTEND_DIR = path.join(__dirname, '../frontend');
+const APP_COOKIE = 'itasset_app';
+const hasAppCookie = (req) => (req.headers.cookie || '').split(';').some((c) => c.trim() === `${APP_COOKIE}=1`);
+function sendPage(res, file) {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Vary', 'Cookie');
+  res.sendFile(path.join(FRONTEND_DIR, file));
+}
+app.get('/', (req, res) => sendPage(res, hasAppCookie(req) ? 'index.html' : 'auth.html'));
+// A typed page name (/auth.html, /index.html, any .html) goes back to "/"
+app.use((req, res, next) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && /\.html?$/i.test(req.path)) return res.redirect(302, '/');
+  next();
+});
+
+// Serve frontend static files (CSS, JS, images - never the pages: those come from "/" above).
 // SPEED: the browser keeps CSS / JS / images / fonts for 7 days instead of asking the server
-// again on every page load. index.html / auth.html are always re-checked, and they load CSS / JS
+// again on every page load. The pages are always re-checked, and they load CSS / JS
 // with ?v=NN, so a new deploy is picked up at once (bump ?v= when changing a CSS / JS file).
 const STATIC_MAX_AGE = 7 * 24 * 60 * 60; // seconds
-app.use(express.static(path.join(__dirname, '../frontend'), {
+app.use(express.static(FRONTEND_DIR, {
+  index: false,
   setHeaders(res, filePath) {
     if (/\.html?$/i.test(filePath)) {
       res.setHeader('Cache-Control', 'no-cache');
@@ -194,10 +235,10 @@ app.use(express.static(path.join(__dirname, '../frontend'), {
   }
 }));
 
-// Catch-all route to serve index.html for SPA routing (for any non-API routes)
+// Any other address: a missing file is a plain 404, every other path goes back to "/"
 app.get('*', (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, '../frontend/index.html'));
+  if (path.extname(req.path)) return res.status(404).end();
+  res.redirect(302, '/');
 });
 
 // Start Server

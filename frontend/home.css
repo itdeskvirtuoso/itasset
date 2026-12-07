@@ -9,7 +9,7 @@
   --hs-ink: #14070b; --hs-maroon: #680512; --hs-maroon-2: #8f0a1e; --hs-rose: #e8a0ab; --hs-lilac: #b9a7d9;
   --hs-serif: Georgia, 'Times New Roman', serif;
   position: fixed; inset: 0; z-index: 10001; overflow-y: auto; overflow-x: hidden; background: #fff; color: #0f172a;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 15px; scroll-behavior: smooth;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 16.5px; scroll-behavior: smooth;
 }
 #startScreen[hidden] { display: none; }
 #startScreen em { font-family: var(--hs-serif); font-style: italic; font-weight: 400; }
@@ -492,4 +492,12 @@
   .hs-reveal { opacity: 1; transform: none; transition: none; }
   .hs-vscroll span { animation: none; }
   #hsSteps::after, .hs-slide[data-pos="0"] .hs-browser { transition: none; }
+}
+
+/* Bigger text on every home-page section (Dec 2026). zoom scales text, icons and spacing
+   together; the full-screen video hero keeps its own (already large) sizes. */
+.hs-head, .hs-showcase, .hs-sec, .hs-band, .hs-cta, .hs-foot { zoom: 1.1; }
+.hs-vhero-lead { font-size: 21px; }
+@media (max-width: 700px) {
+  .hs-head, .hs-showcase, .hs-sec, .hs-band, .hs-cta, .hs-foot { zoom: 1; }
 }

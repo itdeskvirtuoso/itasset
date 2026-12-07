@@ -25,7 +25,10 @@ const LoginSessionSchema = new mongoose.Schema({
 LoginSessionSchema.index({ loginAt: -1 });
 LoginSessionSchema.index({ user: 1, loginAt: -1 });
 LoginSessionSchema.index({ lastSeenAt: -1 });
-// Kept for 180 days
-LoginSessionSchema.index({ loginAt: 1 }, { expireAfterSeconds: 180 * 24 * 60 * 60, name: 'ttl_loginAt' });
+// Kept for 30 days, then MongoDB deletes the row by itself (server.js also changes an
+// older 180-day index to 30 days and removes anything already older)
+const LOGIN_HISTORY_DAYS = 30;
+LoginSessionSchema.index({ loginAt: 1 }, { expireAfterSeconds: LOGIN_HISTORY_DAYS * 24 * 60 * 60, name: 'ttl_loginAt' });
+LoginSessionSchema.statics.LOGIN_HISTORY_DAYS = LOGIN_HISTORY_DAYS;
 
 module.exports = mongoose.model('LoginSession', LoginSessionSchema);

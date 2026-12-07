@@ -13,6 +13,7 @@ const {
   escapeRegex: escapeRegexText
 } = require('../utils/assetQuery');
 const { logActivity } = require('../utils/audit');
+const { notifyRemarkChange } = require('../utils/notify');
 
 // Work History: "Status: In Stock -> In Use | Rental Charges: — -> 1500"
 const AUDIT_FIELDS = {
@@ -676,7 +677,15 @@ router.get('/warranty-stats', async (req, res) => {
 const EXPORT_FIELDS = 'assetTagNumber serialNumber deviceType make model purchaseDate warrantyEndDate ' +
   'remark status assignedToName employeeId vendorName ownership rentalCharges';
 
-router.get('/export', async (req, res) => {
+// Export needs the access for where it is started from: ?from=dashboard (the card pop-ups)
+// -> "Export Excel (Dashboard)", anything else (Reports) -> "Export Excel / PDF (Reports)".
+// Super Admin always passes.
+function exportPermission(req, res, next) {
+  const need = toStr(req.query.from) === 'dashboard' ? 'export_dashboard' : 'export_reports';
+  return checkPermission(need)(req, res, next);
+}
+
+router.get('/export', exportPermission, async (req, res) => {
   const filter = buildAssetFilter(req.query);
   let started = false;
   try {
@@ -913,9 +922,33 @@ router.put('/:id', checkPermission('edit_asset'), async (req, res) => {
     }
     const changes = assetChanges(before, updatedAsset.toObject());
     if (changes) logActivity(req, 'asset.update', updatedAsset.assetTagNumber, changes);
+    // A manager / user (not a Super Admin) changed the Remark -> message in the admin's Notifications
+    if (Object.prototype.hasOwnProperty.call(data, 'remark')) {
+      await notifyRemarkChange(req, updatedAsset, before.remark, updatedAsset.remark);
+    }
     res.json(updatedAsset);
   } catch (err) {
     sendAssetError(res, err, 'assets/update');
+  }
+});
+
+// PATCH only the Remark (Reports -> Remark cell). "Edit Report" access is enough; Edit Asset too.
+// A change by anyone who is not a Super Admin goes to the admin's Notifications.
+router.patch('/:id/remark', checkPermission('edit_asset', 'edit_report'), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid asset id.' });
+    if (typeof req.body.remark !== 'string') return res.status(400).json({ message: 'Remark must be text.' });
+    const remark = req.body.remark.trim().slice(0, 500);
+    const before = await Asset.findByIdAndUpdate(req.params.id, { $set: { remark } }, { new: false }).lean();
+    if (!before) return res.status(404).json({ message: 'Asset not found' });
+    const oldRemark = (before.remark || '').trim();
+    if (oldRemark !== remark) {
+      logActivity(req, 'asset.update', before.assetTagNumber, `Remark: ${oldRemark || '-'} → ${remark || '-'}`);
+      await notifyRemarkChange(req, { ...before, remark }, oldRemark, remark);
+    }
+    res.json({ _id: before._id, assetTagNumber: before.assetTagNumber, remark });
+  } catch (err) {
+    sendError(res, err, 'assets/remark');
   }
 });
 

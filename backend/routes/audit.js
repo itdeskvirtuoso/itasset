@@ -11,7 +11,7 @@ const LoginSession = require('../models/LoginSession');
 const ActivityLog = require('../models/ActivityLog');
 const { toStr, sendError } = require('../utils/security');
 const { escapeRegex } = require('../utils/assetQuery');
-const { sessionStatus, statusClause, ONLINE_MS, SESSION_MS } = require('../utils/audit');
+const { sessionStatus, statusClause, purgeOldLogins, ONLINE_MS, SESSION_MS } = require('../utils/audit');
 
 router.use(auth, requireSuperAdmin);
 
@@ -67,6 +67,7 @@ router.get('/logins/stats', async (req, res) => {
 router.get('/logins', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
+    await purgeOldLogins().catch(() => 0); // older than 30 days: gone
     const now = new Date();
     const { limit, page, skip } = pageOf(req.query);
     const user = toStr(req.query.user);

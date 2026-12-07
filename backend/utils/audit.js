@@ -105,7 +105,49 @@ function statusClause(status, now = new Date()) {
   }
 }
 
+// ---------- Login History: keep 30 days ----------
+// The TTL index in models/LoginSession.js deletes rows older than 30 days by itself.
+// A database made with the old 180-day index keeps that index until it is changed, so this
+// changes it in place (collMod), or re-creates it if the server refuses, and removes rows
+// that are already older than 30 days. Runs at server start.
+async function keepLoginHistoryDays(Model = LoginSession) {
+  const days = Model.LOGIN_HISTORY_DAYS || 30;
+  const seconds = days * 24 * 60 * 60;
+  const coll = Model.collection;
+  let indexes = [];
+  try { indexes = await coll.indexes(); } catch (e) { /* collection not created yet */ }
+  const ttl = indexes.find((i) => i.name === 'ttl_loginAt');
+  if (ttl && ttl.expireAfterSeconds !== seconds) {
+    try {
+      await require('mongoose').connection.db.command({ collMod: coll.collectionName, index: { name: 'ttl_loginAt', expireAfterSeconds: seconds } });
+    } catch (err) {
+      await coll.dropIndex('ttl_loginAt');
+      await coll.createIndex({ loginAt: 1 }, { expireAfterSeconds: seconds, name: 'ttl_loginAt' });
+    }
+    console.log(`✅ Login History now kept ${days} days.`);
+  }
+  await purgeOldLogins(Model, true);
+}
+
+let lastPurge = 0;
+// Removes Login History older than 30 days at most once an hour (MongoDB's own TTL cleanup
+// runs every minute; this is the safety net, e.g. on shared hosting)
+async function purgeOldLogins(Model = LoginSession, force = false) {
+  if (!force && Date.now() - lastPurge < 60 * 60 * 1000) return 0;
+  lastPurge = Date.now();
+  const days = Model.LOGIN_HISTORY_DAYS || 30;
+  const r = await Model.deleteMany({ loginAt: { $lt: new Date(Date.now() - days * 24 * 60 * 60 * 1000) } });
+  return r.deletedCount || 0;
+}
+
+// Sign-ins that can still be used right now (not logged out, token not expired). "Clear"
+// keeps these so nobody - including the admin clearing - is signed out by it.
+function stillSignedInClause(now = new Date()) {
+  return { kind: 'session', logoutAt: null, loginAt: { $gt: new Date(now.getTime() - SESSION_MS) } };
+}
+
 module.exports = {
   ONLINE_MS, SESSION_MS, clientIp, deviceFromUA, startSession, recordFailedLogin,
-  endSessions, logActivity, sessionStatus, statusClause
+  endSessions, logActivity, sessionStatus, statusClause,
+  keepLoginHistoryDays, purgeOldLogins, stillSignedInClause
 };

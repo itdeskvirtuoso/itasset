@@ -13,10 +13,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // 'Super Admin' or the name of a role from Settings -> Roles (e.g. 'IT Dept').
+  // routes/auth.js /register checks the role exists; a role rename updates its users.
   role: {
     type: String,
-    enum: ['Super Admin', 'Employee'],
-    required: true
+    required: true,
+    trim: true
   },
   isBlocked: {
     type: Boolean,

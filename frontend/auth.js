@@ -1,17 +1,37 @@
 // ==========================================
 // LOGIN FLOW
-// 1. Welcome  — swipe the slider (or focus it and press Enter)
-// 2. Sign in  — username + password, checked by the server against MongoDB
+// 1. Sign in  — username + password, checked by the server against MongoDB
 //    (a TEMPORARY password from the admin leads to "set your new password" first)
-// 3. Success  — greet the user, then open the dashboard
+// 2. Success  — greet the user, then open the dashboard
 // A saved token is re-checked with /api/auth/me before the login is skipped.
+// The address bar only ever shows "/" (no auth.html / index.html): after sign-in the
+// itasset_app cookie tells the server's "/" to send the dashboard.
 // ==========================================
 var API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000/api' : '/api';
 
+// The address bar shows only the site: drop auth.html / #anything, also after in-page links
+// "/" on the real server (localhost:5000, Vercel, Ubuntu). Under VS Code Live Server the
+// folder is kept ("/frontend/") because that server can't answer "/" - the page name still goes.
+const APP_BASE = location.pathname.replace(/[^/]*$/, '') || '/';
+function cleanAddressBar() {
+    if (location.pathname !== APP_BASE || location.hash || location.search) {
+        try { history.replaceState(null, '', APP_BASE); } catch (e) { /* very old browser */ }
+    }
+}
+cleanAddressBar();
+window.addEventListener('hashchange', cleanAddressBar);
+
+function setAppCookie(on) {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = on
+        ? 'itasset_app=1; Path=/; Max-Age=86400; SameSite=Lax' + secure
+        : 'itasset_app=; Path=/; Max-Age=0; SameSite=Lax' + secure;
+}
+
 (function () {
-    const STEPS = ['welcome', 'login', 'enter'];
+    const STEPS = ['login', 'enter'];
     const $ = (id) => document.getElementById(id);
-    let step = 'welcome';
+    let step = 'login';
     let newPass = null; // { changeToken, username } while choosing a new password
 
     // --- Step state: drives the guide badge (CSS) and the progress list ---
@@ -80,110 +100,11 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         })();
     }
 
-    function celebrate() {
-        if (typeof confetti === 'undefined') return;
-        const count = 200;
-        const fire = (ratio, opts) => confetti(Object.assign({ origin: { y: 0.7 } }, opts, {
-            particleCount: Math.floor(count * ratio)
-        }));
-        fire(0.25, { spread: 26, startVelocity: 55 });
-        fire(0.2, { spread: 60 });
-        fire(0.35, { spread: 100, decay: 0.91, scalar: 0.8 });
-        fire(0.1, { spread: 120, startVelocity: 25, decay: 0.92, scalar: 1.2 });
-        fire(0.1, { spread: 120, startVelocity: 45 });
-    }
 
-    // --- Step 1: swipe slider (pointer = mouse, touch and pen) ---
-    function initSlider() {
-        const track = $('slide-container');
-        const thumb = $('slide-thumb');
-        const fill = $('slide-fill');
-        const PAD = 5;
-        let dragging = false;
-        let startX = 0;
-        let maxX = 0;
-
-        // measured at drag time, so resizes and the card's entrance animation can't skew it
-        const measure = () => { maxX = track.clientWidth - thumb.offsetWidth - PAD * 2; };
-
-        const render = (p) => {
-            thumb.style.transform = `translateX(${p * maxX}px)`;
-            fill.style.width = p >= 1 ? '100%' : p > 0 ? `${PAD + p * maxX + thumb.offsetWidth / 2}px` : '0';
-        };
-
-        const unlock = () => {
-            dragging = false;
-            track.classList.remove('is-dragging');
-            track.classList.add('is-unlocked');
-            render(1);
-            setTimeout(showLoginForm, 300);
-        };
-
-        thumb.addEventListener('pointerdown', (e) => {
-            if (step !== 'welcome') return;
-            measure();
-            dragging = true;
-            startX = e.clientX;
-            track.classList.add('is-dragging');
-            thumb.setPointerCapture(e.pointerId);
-        });
-
-        thumb.addEventListener('pointermove', (e) => {
-            if (!dragging) return;
-            const p = Math.max(0, Math.min(1, (e.clientX - startX) / maxX));
-            if (p >= 0.95) unlock();
-            else render(p);
-        });
-
-        const release = () => {
-            if (!dragging) return;
-            dragging = false;
-            track.classList.remove('is-dragging');
-            render(0); // CSS transition snaps it back
-        };
-        thumb.addEventListener('pointerup', release);
-        thumb.addEventListener('pointercancel', release);
-
-        thumb.addEventListener('keydown', (e) => {
-            if (step !== 'welcome' || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return;
-            e.preventDefault();
-            measure();
-            unlock();
-        });
-
-        return function resetSlider() {
-            track.classList.remove('is-unlocked');
-            render(0);
-        };
-    }
-
-    let resetSlider = () => { };
-
-    function showLoginForm() {
-        if (step !== 'welcome') return;
-        setStep('login');
-        clearAlert();
-        celebrate();
-        setSubtitle('Enter your credentials');
-        swapPanel($('step-welcome'), $('login-form'));
-        setTimeout(() => $('login-username').focus(), 320);
-    }
-
-    function hideLoginForm() {
-        if (step !== 'login' || newPass || $('login-submit').disabled) return;
-        setStep('welcome');
-        clearAlert();
-        setSubtitle('Sign in to continue');
-        swapPanel($('login-form'), $('step-welcome'));
-        resetSlider();
-        setTimeout(() => $('slide-thumb').focus(), 320);
-    }
-
-    // --- Step 2: credentials ---
+    // --- Step 1: credentials ---
     function setBusy(busy) {
         const btn = $('login-submit');
         btn.disabled = busy;
-        $('login-back').disabled = busy;
         $('login-username').readOnly = busy;
         $('login-password').readOnly = busy;
         btn.innerHTML = busy
@@ -341,14 +262,19 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         }
     }
 
-    // The page picked on the home page (home.js) opens after sign-in; default Dashboard
-    function dashboardUrl() {
+    // Opens the dashboard at "/". The page picked on the home page (home.js) is handed over in
+    // sessionStorage (main.js opens it); default Dashboard. The cookie only picks the page the
+    // server sends for "/" - the data still needs the sign-in token.
+    function openDashboard() {
         let hash = '';
         try {
             hash = sessionStorage.getItem('vpel.afterLogin') || '';
             sessionStorage.removeItem('vpel.afterLogin');
+            sessionStorage.removeItem('vpel.bounce');
+            sessionStorage.setItem('vpel.route', ['#index', '#assets', '#warranty', '#reports', '#settings'].includes(hash) ? hash : '#index');
         } catch (e) { /* storage blocked */ }
-        return ['#index', '#assets', '#warranty', '#reports', '#settings'].includes(hash) ? 'index.html' + hash : 'index.html';
+        setAppCookie(true);
+        window.location.replace(APP_BASE);
     }
 
     // --- Step 3: success, then the dashboard ---
@@ -356,8 +282,10 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
         setStep('success');
         $('success-name').textContent = user.username;
         setSubtitle('Signed in successfully');
+        const heading = document.querySelector('.vl-heading');
+        if (heading) heading.textContent = 'Signed in';
         swapPanel(fromPanel || $('login-form'), $('step-success'));
-        setTimeout(() => window.location.replace(dashboardUrl()), 1600);
+        setTimeout(openDashboard, 1600);
     }
 
     // A saved token only skips the login if the server still accepts it
@@ -369,20 +297,34 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
             if (res.ok) {
                 const data = await res.json();
                 localStorage.setItem('user', JSON.stringify(data.user));
-                window.location.replace(dashboardUrl());
+                openDashboard();
             } else if (res.status === 401 || res.status === 403) {
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
+                setAppCookie(false);
             }
         } catch (err) {
             // server unreachable: stay on the login screen so the user can retry
         }
     }
 
+    // PC / laptop: the sign-in card always fits the screen height - shrink it a little when the
+    // window is short (zoomed browser, small laptop) instead of cutting off the Sign In button
+    function fitLoginCard() {
+        const panel = document.querySelector('.vl-panel');
+        const wrap = document.querySelector('.vl-form-wrap');
+        if (!panel || !wrap) return;
+        wrap.style.zoom = '';
+        if (window.innerWidth < 861) return; // phone: the page scrolls normally
+        const styles = getComputedStyle(panel);
+        const room = panel.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
+        const need = wrap.offsetHeight;
+        if (need > room && need > 0) wrap.style.zoom = String(Math.max(0.6, room / need).toFixed(3));
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
-        setStep('welcome');
+        setStep('login');
         resumeSession();
-        resetSlider = initSlider();
 
         $('login-form').addEventListener('submit', submitLogin);
         $('newpass-form').addEventListener('submit', submitNewPassword);
@@ -396,14 +338,12 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
             btn.firstElementChild.className = show ? 'fa-regular fa-eye' : 'fa-regular fa-eye-slash';
             input.focus();
         }));
-        $('login-back').addEventListener('click', hideLoginForm);
         $('auth-card').addEventListener('animationend', (e) => {
             if (e.animationName === 'cardShake') e.currentTarget.classList.remove('is-shaking');
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && newPass) { backToLogin(); return; }
-            if (e.key === 'Escape' && step === 'login') hideLoginForm();
+            if (e.key === 'Escape' && newPass) backToLogin();
         });
 
         const toggle = $('toggle-password');
@@ -416,6 +356,9 @@ var API_URL = (window.location.hostname === 'localhost' || window.location.hostn
             password.focus();
         });
 
-        setTimeout(() => typeWriterEffect($('system-welcome-label'), 'Welcome to the IT Asset Management'), 500);
+        const year = $('vl-year');
+        if (year) year.textContent = new Date().getFullYear();
+        fitLoginCard();
+        window.addEventListener('resize', fitLoginCard);
     });
 })();
